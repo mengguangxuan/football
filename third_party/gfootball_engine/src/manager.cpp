@@ -175,10 +175,12 @@ void Match::ManagerBoundary(bool stopAtRestart) {
       for (int i = 0; i < 2; ++i) halfScore[i] = GetScore(i);
       referee->ScheduleInterval();
       SetMatchPhase(e_MatchPhase_HalfTime);
+      timeline.push_back({"HalfTime", -1, -1, -1, int(end), physicsTick});
       windowId = ++windowSerial;
     } else {
       referee->FinishMatch();
       SetMatchPhase(e_MatchPhase_FullTime);
+      timeline.push_back({"FullTime", -1, -1, -1, int(end), physicsTick});
       for (auto* team : teams)
         for (auto* p : team->GetAllPlayers())
           if (p->IsActive()) p->appearance.left = end;
