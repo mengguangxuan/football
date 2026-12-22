@@ -282,7 +282,19 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
     }
     match->possession.current = manager::BallSample::capture(ball.coords[0], ball.coords[1],
         match->isBallMirrored(), match->GetMatchTime_ms(), match->physicsTick);
-    match->possession.contact(actor, kind, match->physicsTick, touch);
+    bool nearby = false;
+    if (!strcmp(kind, "Pass")) {
+      const auto& at = match->possession.current;
+      for (auto* opponent : match->GetTeam(1 - GetID())->GetAllPlayers()) {
+        if (!opponent->IsActive()) continue;
+        const auto pos = opponent->GetPitchPosition();
+        if (std::hypot(pos.coords[0] - at.x / 1000.0, pos.coords[1] - at.y / 1000.0) <= 2.0) {
+          nearby = true;
+          break;
+        }
+      }
+    }
+    match->possession.contact(actor, kind, match->physicsTick, touch, nearby);
     if (touch == Defense::Clearance || !strcmp(kind, "Pass")) match->shots.finish(false);
     else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
       using Shot = manager::ShotTracker;

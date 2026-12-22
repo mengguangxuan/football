@@ -380,7 +380,66 @@ void movementRules() {
   assert(finalState.movement[0].passes.size() == 5 && finalState.movement[0].turnovers.size() == 2);
 }
 
+void spatialRules() {
+  SpatialHalf half;
+  auto& p = half.players[1];
+  p.sample(0, 1, 0, 0, true, 0);
+  for (int t = 2; t <= 151; ++t) p.sample(0, t, 70 * (t - 1), 0, true, t);
+  assert(p.run.sprints == 1 && p.run.highRuns == 1 && p.run.bands[2] == 15);
+  assert(p.run.peak == 7000 && p.run.distance == 105000 && p.carried == p.run.distance);
+  p.sample(0, 152, 10501, 0, false, 300);
+  assert(p.progressive == 1 && p.carried == 105000);
+  p.sample(0, 153, 40000, 0, true, 600);
+  assert(p.run.jumps == 1 && p.run.steps == 0 && p.run.distance == 105010);
+  p.sample(0, 189, -55000, 36000, true, 700);
+  assert(p.run.jumps == 1 && p.run.distance == 105010 && p.heat[0] == 1);
+  auto& away = half.players[max_squad];
+  away.sample(1, 1, 55000, -36000, true, 0);
+  assert(away.heat[0] == 1);
+  for (int i = 1; i <= 5; ++i) away.sample(1, 1 + i, 55000 - 55 * i, -36000, true, 0);
+  Snapshot saved;
+  half.process(&saved);
+  SpatialHalf restored;
+  saved.reading = true;
+  restored.process(&saved);
+  assert(saved.pos == saved.data.size());
+  auto& r = restored.players[max_squad];
+  for (int i = 6; i <= 200; ++i) r.sample(1, 1 + i, 55000 - 55 * i, -36000, true, i);
+  restored.finish();
+  restored.finish();
+  assert(r.progressive == 1 && r.carried == 110000 && r.run.bands[1] == 20);
+  assert(r.fatigue == 200 && r.run.highRuns == 1 && !r.run.sprints);
+  Running speed;
+  int x = 0;
+  for (int i = 0; i <= 40; ++i) {
+    if (i) x += i <= 10 ? 50 : i <= 20 ? 53 : i <= 30 ? 56 : 52;
+    speed.sample(i, x, 0);
+  }
+  assert(speed.accelerations == 1 && speed.decelerations == 1 && speed.highRuns == 1);
+  FormationBounds b;
+  b.add(1, 35000, -10000, true);
+  b.add(1, 25000, 10000, true);
+  b.add(1, -5000, 0, false);
+  Shape shape;
+  shape.sample(b);
+  shape.sample(FormationBounds{});
+  assert(shape.samples == 1 && shape.lineSamples == 1 && shape.height == 2500);
+  assert(shape.width == 2000 && shape.depth == 4000);
+  Possession pass;
+  pass.current = BallSample::capture(20, 0, false, 10, 1);
+  pass.contact(1, "Pass", 1, DefenseTracker::Deliberate, true);
+  Snapshot state;
+  pass.process(&state);
+  state.reading = true;
+  Possession resumed;
+  resumed.process(&state);
+  resumed.end(true);
+  const auto& attempt = resumed.movement[0].passes.at(0);
+  assert(attempt.nearby && attempt.third(0) == 2 && attempt.third(1) == 0);
+}
+
 int main() {
+  spatialRules();
   movementRules();
   defenseRules();
   shotRules();

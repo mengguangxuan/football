@@ -68,6 +68,8 @@ class Match {
     manager::Totals totals[2];
     manager::Possession possession;
     manager::ShotTracker shots;
+    std::array<manager::SpatialHalf, 2> spatial;
+    void SampleOpenPlay(bool retained);
     std::vector<manager::Event> timeline;
     int delivered = 0;
     void ManagerBoundary(bool stopAtRestart);

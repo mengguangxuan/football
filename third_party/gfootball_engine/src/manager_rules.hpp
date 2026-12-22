@@ -127,3 +127,4 @@ struct Totals {
 
 #include "manager_possession.hpp"
 #include "manager_shots.hpp"
+#include "manager_spatial.hpp"

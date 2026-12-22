@@ -119,6 +119,7 @@ void Match::ProcessManagerState(EnvState* state) {
   state->process(delivered);
   possession.process(state);
   shots.process(state);
+  for (auto& half : spatial) half.process(state);
   int count = timeline.size();
   state->process(count);
   require(delivered >= 0 && delivered <= count && count <= 200000, "bad manager timeline");
@@ -176,6 +177,7 @@ void Match::ManagerBoundary(bool stopAtRestart) {
   if (matchTime_ms >= end) {
     possession.end(false);
     shots.interrupt();
+    spatial[first ? 0 : 1].finish();
     matchTime_ms = end;
     if (first) {
       for (int i = 0; i < 2; ++i) halfScore[i] = GetScore(i);
@@ -193,6 +195,28 @@ void Match::ManagerBoundary(bool stopAtRestart) {
     }
   } else if (stopAtRestart) {
     windowId = ++windowSerial;
+  }
+}
+
+void Match::SampleOpenPlay(bool retained) {
+  auto& half = spatial[GetMatchPhase() == e_MatchPhase_1stHalf ? 0 : 1];
+  const int carrier = !retained && possession.loose == 0 && possession.passer < 0 &&
+      possession.shooter < 0 && !possession.emergency ? possession.lastExclusive : -1;
+  for (int side : {0, 1}) {
+    manager::FormationBounds bounds;
+    for (auto* p : GetTeam(side)->GetAllPlayers()) {
+      if (!p->IsActive()) continue;
+      const int actor = manager::Possession::id(side, p->squadIndex);
+      const auto pos = p->GetPitchPosition();
+      const int x = int(std::lround(pos.coords[0] * 1000));
+      const int y = int(std::lround(pos.coords[1] * 1000));
+      half.players[actor].sample(side, physicsTick, x, y, actor == carrier,
+          int(std::lround((1.0f - p->GetFatigueFactorInv()) * 1000000)));
+      const auto role = p->GetFormationEntry().role;
+      if (role != e_PlayerRole_GK)
+        bounds.add(side, x, y, role == e_PlayerRole_CB || role == e_PlayerRole_LB || role == e_PlayerRole_RB);
+    }
+    half.teams[side].sample(bounds);
   }
 }
 
@@ -235,6 +259,7 @@ void GameEnv::ManagerTick() {
       defense.advance(m->isBallMirrored() ? -ball.coords[0] : ball.coords[0],
                       ball.coords[1], pitchHalfW, active,
                       m->possession.loose == 0 ? m->possession.lastExclusive : -1);
+      m->SampleOpenPlay(retained);
       if (m->possession.shooter < 0) m->shots.finish(false);
     }
   }

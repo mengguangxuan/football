@@ -24,12 +24,17 @@ struct PassAttempt {
   enum Result { Completed, OpponentControl, SelfRecovery, Out, Offside, Unresolved };
   int passer, receiver, result;
   BallSample start, finish;
+  int nearby = 0;
+
+  int third(int side) const {
+    return start.finalThird(side) ? 2 : 3 * start.forward(side) >= -55000 ? 1 : 0;
+  }
 
   template<class State> void process(State* s) {
-    for (int* n : {&passer, &receiver, &result}) s->process(*n);
+    for (int* n : {&passer, &receiver, &result, &nearby}) s->process(*n);
     start.process(s);
     finish.process(s);
-    require(passer >= 0 && passer < max_squad && result >= Completed && result <= Unresolved &&
+    require((nearby == 0 || nearby == 1) && passer >= 0 && passer < max_squad && result >= Completed && result <= Unresolved &&
             (result == Completed ? receiver >= 0 && receiver < max_squad && receiver != passer
                                  : receiver == -1), "invalid saved pass");
   }

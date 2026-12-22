@@ -15,6 +15,7 @@ follow squad registration indices through lineup changes.
 | [Manager mode](third_party/gfootball_engine/src/manager.cpp) | Match phases, stoppages, substitutions and snapshot state |
 | [Possession](third_party/gfootball_engine/src/manager_possession.hpp) | Pass outcomes, key passes, assists and control time |
 | [Ball movement](third_party/gfootball_engine/src/manager_movement.hpp) | Pass locations, directed networks, progression, turnovers and recovery locations |
+| [Spatial sampling](third_party/gfootball_engine/src/manager_spatial.hpp) | Per-half running, speed bands, carries, heatmaps, fatigue and outfield shape |
 | [Shots](third_party/gfootball_engine/src/manager_shots.hpp) | Shots on target, woodwork, blocks and saves |
 | [Defense](third_party/gfootball_engine/src/manager_defense.hpp) | Ground duels, tackles, interceptions and emergency clearances |
 | [Report bindings](third_party/gfootball_engine/src/manager_bindings.hpp) | Player rows, team totals, events and coverage |
