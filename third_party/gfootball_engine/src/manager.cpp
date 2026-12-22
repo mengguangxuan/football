@@ -118,6 +118,7 @@ void Match::ProcessManagerState(EnvState* state) {
   state->process(referee->prepared);
   state->process(delivered);
   possession.process(state);
+  shots.process(state);
   int count = timeline.size();
   state->process(count);
   require(delivered >= 0 && delivered <= count && count <= 200000, "bad manager timeline");
@@ -174,6 +175,7 @@ void Match::ManagerBoundary(bool stopAtRestart) {
   }
   if (matchTime_ms >= end) {
     possession.end(false);
+    shots.interrupt();
     matchTime_ms = end;
     if (first) {
       for (int i = 0; i < 2; ++i) halfScore[i] = GetScore(i);
@@ -204,6 +206,8 @@ void GameEnv::ManagerTick() {
       const bool out = b.active && (b.desiredSetPiece == e_GameMode_ThrowIn ||
           b.desiredSetPiece == e_GameMode_Corner || b.desiredSetPiece == e_GameMode_GoalKick);
       m->possession.end(out);
+      if (out) m->shots.finish(true);
+      else m->shots.interrupt();
     } else if (!m->IsInSetPiece()) {
       // Player::HasUniquePossession can still reflect the opponent's
       // previous tick. Both team aggregates are current at this point.
@@ -216,6 +220,7 @@ void GameEnv::ManagerTick() {
       }
       m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1,
                          disputed, retained);
+      if (m->possession.shooter < 0) m->shots.finish(false);
     }
   }
   if (++m->frameTicks == GetGameConfig().physics_steps_per_frame) {
@@ -241,15 +246,23 @@ void GameEnv::AdvanceManager(int target, bool stopAtRestart) {
 }
 
 void Match::RecordShot(Player* actor) {
-  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats)
+  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats) {
     ++actor->appearance.shots;
+    const int side = actor->GetTeamID();
+    const int direction = (side == 0 ? 1 : -1) * (isBallMirrored() ? -1 : 1);
+    shots.begin(manager::Possession::id(side, actor->squadIndex),
+                manager::clearTarget([this](int t) { return GetBall()->Predict(t); },
+                                     ballPredictionSize_ms, direction, pitchHalfW, lineHalfW));
+  }
 }
 
 void Match::RecordGoal(bool own) {
   if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats) {
     totals[lastGoalTeam->GetID()].goal(lastGoalScorer ? &lastGoalScorer->appearance : nullptr, own);
-    possession.goal(!own && lastGoalScorer ?
-        manager::Possession::id(lastGoalTeam->GetID(), lastGoalScorer->squadIndex) : -1);
+    const int scorer = !own && lastGoalScorer ?
+        manager::Possession::id(lastGoalTeam->GetID(), lastGoalScorer->squadIndex) : -1;
+    shots.goal(scorer);
+    possession.goal(scorer);
   }
 }
 

@@ -267,8 +267,21 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
   player->SetLastTouchType(touchType);
   match->SetLastTouchTeamID(GetID(), touchType);
   if (kind && GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
-      match->IsInPlay() && !match->IsGoalScored())
-    match->possession.contact(manager::Possession::id(GetID(), player->squadIndex), kind, match->physicsTick);
+      match->IsInPlay() && !match->IsGoalScored()) {
+    int actor = manager::Possession::id(GetID(), player->squadIndex);
+    match->possession.contact(actor, kind, match->physicsTick);
+    if (!strcmp(kind, "Pass")) match->shots.finish(false);
+    else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
+      using Shot = manager::ShotTracker;
+      auto action = Shot::Uncertain;
+      if (player->GetFormationEntry().role == e_PlayerRole_GK) {
+        if (match->GetBallRetainer() == player) action = Shot::Hold;
+        else if (player->GetCurrentFunctionType() == e_FunctionType_Deflect)
+          action = Shot::Parry;
+      } else if (touchType == e_TouchType_Accidental) action = Shot::Block;
+      match->shots.intervene(actor, action);
+    }
+  }
 }
 
 void Team::ResetSituation(const Vector3 &focusPos) {

@@ -34,6 +34,7 @@ struct BallSpatialInfo {
     this->momentum = momentum;
     this->rotation_ms = rotation_ms;
   }
+  bool woodwork = false;
   Vector3 momentum;
   Quaternion rotation_ms;
 };

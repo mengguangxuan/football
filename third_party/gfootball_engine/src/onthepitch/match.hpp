@@ -67,6 +67,7 @@ class Match {
     int halfScore[2] = {};
     manager::Totals totals[2];
     manager::Possession possession;
+    manager::ShotTracker shots;
     std::vector<manager::Event> timeline;
     int delivered = 0;
     void ManagerBoundary(bool stopAtRestart);

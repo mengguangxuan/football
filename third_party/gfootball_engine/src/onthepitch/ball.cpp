@@ -158,6 +158,7 @@ BallSpatialInfo Ball::CalculatePrediction() {
   constexpr float timeStep = 0.01f;//0.001f; // seconds
 
   bool firstTime = true;
+  bool woodwork = false;
   bool use_cache = false;
 
   ballTouchesNet = false;
@@ -249,8 +250,6 @@ BallSpatialInfo Ball::CalculatePrediction() {
 
     if (firstTime && woodwork_enabled) {
       DO_VALIDATION;
-
-      bool woodwork = false;
 
 
       // posts
@@ -551,7 +550,9 @@ BallSpatialInfo Ball::CalculatePrediction() {
     firstTime = false;
   }
 
-  return BallSpatialInfo(newMomentum, newRotation_ms);
+  BallSpatialInfo result(newMomentum, newRotation_ms);
+  result.woodwork = woodwork;
+  return result;
 }
 
 Vector3 Ball::GetAveragePosition(unsigned int duration_ms) const {
@@ -572,6 +573,8 @@ Vector3 Ball::GetAveragePosition(unsigned int duration_ms) const {
 void Ball::Process() {
   DO_VALIDATION;
   BallSpatialInfo spatialInfo = CalculatePrediction();
+  if (spatialInfo.woodwork && match->shots.shooter >= 0)
+    match->shots.hitFrame((positionBuffer.coords[0] > 0) != match->isBallMirrored() ? 0 : 1);
   momentum = spatialInfo.momentum;
   rotation_ms = spatialInfo.rotation_ms;
 

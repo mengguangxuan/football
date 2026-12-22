@@ -101,7 +101,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 5;
+  out["protocol"] = 6;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -173,6 +173,19 @@ static bp::tuple EventTuple(const Event& e, int sequence) {
   return bp::make_tuple(e.kind, e.side, e.actor, e.other, e.ms, e.tick, sequence);
 }
 
+static bp::dict ShootingRow(const Shooting& p) {
+  bp::dict row;
+  row["onTarget"] = p.onTarget;
+  row["offTarget"] = p.offTarget;
+  row["blocked"] = p.blocked;
+  row["unresolved"] = p.unresolved;
+  row["woodwork"] = p.woodwork;
+  row["blocks"] = p.blocks;
+  row["held"] = p.held;
+  row["parried"] = p.parried;
+  return row;
+}
+
 static bp::dict PassingRow(const Passing& p) {
   require(p.attempts == p.completed + p.failed + p.unresolved &&
           p.assists <= p.keyPasses && p.keyPasses <= p.completed, "invalid passing totals");
@@ -205,14 +218,15 @@ static bp::dict Report(Match* m) {
   const auto& play = m->possession;
   require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
   const RefereeReport decisions(m->timeline);
-  report["schemaVersion"] = 2;
-  report["rulesVersion"] = 4;
+  report["schemaVersion"] = 3;
+  report["rulesVersion"] = 5;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {
     const auto& totals = m->totals[side];
     Discipline discipline;
     Passing passing;
+    Shooting shooting;
     int goals = 0, shots = 0;
     for (auto& p : m->GetTeam(side)->GetSquad()) {
       const auto& a = p->appearance;
@@ -230,6 +244,11 @@ static bp::dict Report(Match* m) {
       const auto& passes = play.players[Possession::id(side, p->squadIndex)];
       row["passing"] = PassingRow(passes);
       passing.add(passes);
+      const auto& attempts = m->shots.players[Possession::id(side, p->squadIndex)];
+      require(attempts.onTarget + attempts.offTarget + attempts.blocked + attempts.unresolved == a.shots,
+              "shot attribution mismatch");
+      row["shooting"] = ShootingRow(attempts);
+      shooting.add(attempts);
       people.append(row);
       goals += a.goals;
       shots += a.shots;
@@ -242,6 +261,7 @@ static bp::dict Report(Match* m) {
     row["discipline"] = DisciplineRow(discipline);
     row["cornersAwarded"] = decisions.corners[side];
     row["passing"] = PassingRow(passing);
+    row["shooting"] = ShootingRow(shooting);
     row["controlledMs"] = play.controlled[side] * 10;
     row["openPlayTurnovers"] = play.losses[side];
     row["ownGoalsFor"] = totals.ownGoalsFor;
@@ -256,7 +276,8 @@ static bp::dict Report(Match* m) {
     coverage[metric] = "complete";
   coverage["goals"] = "complete";
   coverage["shots"] = "complete";
-  coverage["shotsOnTarget"] = "notCollected";
+  for (const char* metric : {"shotsOnTarget", "woodwork", "blocks", "saves"})
+    coverage[metric] = "partial";
   report["contestedMs"] = play.contested * 10;
   report["openPlayMs"] = play.live * 10;
   for (const char* metric : {"touches", "passes", "keyPasses", "assists", "possession", "openPlayTurnovers"})

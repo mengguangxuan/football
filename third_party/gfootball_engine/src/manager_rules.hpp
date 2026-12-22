@@ -126,3 +126,4 @@ struct Totals {
 }  // namespace manager
 
 #include "manager_possession.hpp"
+#include "manager_shots.hpp"

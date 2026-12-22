@@ -173,7 +173,75 @@ void interruptedControl() {
   assert(play.live == play.controlled[0] + play.controlled[1] + play.contested);
 }
 
+void shotRules() {
+  struct Point { float coords[3]; };
+  auto crosses = [](float y, float z, int side, int horizon) {
+    auto path = [=](int t) { return Point{{side * (55.0f + t * 0.04f), y, z}}; };
+    return clearTarget(path, horizon, side, 55, 0.06f);
+  };
+  assert(crosses(2, 1, 1, 20) && crosses(-2, 1, -1, 20));
+  assert(!crosses(0, 1, 1, 10) && !crosses(3.6f, 1, 1, 20));
+  assert(!crosses(0, 2.4f, -1, 20) && !crosses(4, 1, 1, 20));
+
+  const int a = Possession::id(0, 9), keeper = Possession::id(1, 0);
+  const int defender = Possession::id(1, 6);
+  using Shot = ShotTracker;
+  Shot match;
+  match.intervene(keeper, Shot::Hold);  // no shot
+  match.begin(a, true);
+  match.intervene(keeper, Shot::Parry);
+  Snapshot saved;
+  match.process(&saved);
+  saved.reading = true;
+  Shot restored;
+  restored.process(&saved);
+  restored.goal(a);
+  assert(restored.players[a].onTarget == 1 && !restored.players[keeper].parried);
+  match.begin(a, true);  // rebound
+  match.intervene(keeper, Shot::Hold);
+  match.finish(false);
+  assert(match.players[keeper].parried == 1 && match.players[keeper].held == 1);
+  auto& p = match.players[a];
+  assert(p.onTarget == 2);
+
+  match.begin(a, false);
+  match.hitFrame(1);
+  assert(!p.woodwork);
+  match.hitFrame(0);
+  match.hitFrame(0);
+  match.goal(a);
+  assert(p.woodwork == 1 && p.onTarget == 3);
+  match.begin(a, false);
+  match.hitFrame(0);
+  match.finish(false);
+  match.begin(a, false);
+  match.finish(true);
+  assert(p.woodwork == 2 && p.offTarget == 2);
+
+  match.begin(a, true);
+  match.intervene(defender, Shot::Block);
+  match.intervene(defender, Shot::Block);
+  match.finish(true);
+  assert(p.blocked == 1 && match.players[defender].blocks == 1);
+  match.begin(a, true);
+  match.intervene(defender, Shot::Block);
+  match.goal(-1);  // own goal
+  match.begin(a, true);
+  match.intervene(defender, Shot::Block);
+  match.intervene(keeper, Shot::Hold);
+  match.finish(false);
+  match.begin(a, false);
+  match.intervene(keeper, Shot::Hold);
+  match.finish(false);
+  match.begin(a, true);
+  match.intervene(keeper, Shot::Parry);
+  match.interrupt();
+  assert(p.unresolved == 4 && p.blocked == 1 && p.onTarget == 3);
+  assert(match.players[keeper].held == 1 && match.players[keeper].parried == 1);
+}
+
 int main() {
+  shotRules();
   possessionRules();
   contestedPass();
   interruptedControl();
