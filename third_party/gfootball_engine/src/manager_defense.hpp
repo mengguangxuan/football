@@ -25,22 +25,69 @@ struct Defense {
   }
 };
 
-// A duel belongs to both participants. A pass in flight has no carrier.
+// A defender can be beaten without ever starting a tackle animation.
+// Track one uninterrupted carrier and each opposing registration separately.
+struct TakeOnTracker {
+  struct Encounter {
+    int tick = -1, start = -1, origin = 0, close = 0, counted = 0;
+  };
+  std::array<Encounter, max_squad> rivals{};
+  int carrier = -1, last = -1;
+
+  template<class State> void process(State* s) {
+    s->process(carrier);
+    s->process(last);
+    require(carrier >= -1 && carrier < 2 * max_squad, "invalid take-on carrier");
+    for (auto& r : rivals)
+      for (int* n : {&r.tick, &r.start, &r.origin, &r.close, &r.counted}) s->process(*n);
+  }
+
+  void beginStep(int actor, int tick) {
+    if (actor != carrier || tick != last + 1) rivals = {};
+    carrier = actor;
+    last = tick;
+  }
+
+  bool sample(int other, int x, int y, int otherX, int otherY) {
+    if (carrier < 0 || carrier / max_squad == other / max_squad) return false;
+    auto& r = rivals[other % max_squad];
+    if (r.counted) return false;
+    const int direction = carrier / max_squad == 0 ? 1 : -1;
+    const int gap = direction * (otherX - x);
+    const int lateral = std::abs(otherY - y);
+    if (std::abs(gap) > 3000 || lateral > 3000 || gap * gap + lateral * lateral > 9000000)
+      return false;
+    if (r.tick != last - 1 || last - r.start > 150) r = {};
+    r.tick = last;
+    if (r.start < 0) {
+      if (gap < 500 || lateral > 2000) return false;
+      r.start = last;
+      r.origin = x;
+    }
+    if (gap * gap + lateral * lateral <= 2250000) r.close = 1;
+    if (!r.close || gap > -500 || direction * (x - r.origin) < 1000) return false;
+    r.counted = 1;
+    return true;
+  }
+};
+
+// A ground duel belongs to both participants. A pass in flight has no carrier.
 struct DefenseTracker {
   enum Touch { Passive, Deliberate, Challenge, Clearance };
   std::array<Defense, 2 * max_squad> players{};
   int carrier = -1, challenger = -1, opponent = -1, touched = 0;
   int interceptor = -1, clearing = -1, age = 0, ambiguous = 0, sinceControl = 0;
 
-  int lastAerial = -100, intervened = 0;
-  int facing = 0, startX = 0, passed = 0;
+  int lastAerial = -100;
+  TakeOnTracker takeOns;
 
   static int side(int id) { return id / max_squad; }
 
   template<class State> void process(State* s) {
+    takeOns.process(s);
     for (auto& p : players) p.process(s);
     for (int* n : {&carrier, &challenger, &opponent, &touched,
-                   &interceptor, &clearing, &age, &ambiguous, &sinceControl, &facing, &startX, &passed, &lastAerial, &intervened}) s->process(*n);
+                   &interceptor, &clearing, &age, &ambiguous, &sinceControl, &lastAerial}) s->process(*n);
     for (int id : {carrier, challenger, opponent, interceptor, clearing})
       require(id >= -1 && id < 2 * max_squad, "invalid defense actor");
     require((challenger < 0 && opponent < 0) ||
@@ -62,20 +109,6 @@ struct DefenseTracker {
     ++players[other].aerialLost;
   }
 
-  // Compare both players on the same completed physics step. Shielding
-  // the ball or a defender retreating alone does not constitute a take-on.
-  void positions(float attackerX, float defenderX, float lateralGap) {
-    if (challenger < 0) return;
-    const int direction = side(opponent) == 0 ? 1 : -1;
-    const int forward = int(std::lround(direction * attackerX * 1000));
-    const int gap = int(std::lround(direction * (defenderX - attackerX) * 1000));
-    if (!age) {
-      facing = gap >= 500 && gap <= 3000 && std::abs(lateralGap) <= 2;
-      startX = forward;
-    }
-    passed = facing && gap <= -500 && forward >= startX + 1000;
-  }
-
   bool resolve(int winner = -1) {
     if (challenger < 0) return false;
     bool tackle = false;
@@ -89,14 +122,10 @@ struct DefenseTracker {
       ++players[opponent].lost;
     } else {
       ++players[opponent].won;
-      if (!intervened && passed) {
-        ++players[opponent].takeOnsWon;
-        ++players[challenger].dribbledPast;
-      }
       ++players[challenger].lost;
     }
     challenger = opponent = -1;
-    touched = age = ambiguous = facing = startX = passed = intervened = 0;
+    touched = age = ambiguous = 0;
     return tackle;
   }
 
@@ -111,6 +140,7 @@ struct DefenseTracker {
   }
 
   void touch(int actor, Touch action, int passer) {
+    if (actor != takeOns.carrier) takeOns.carrier = -1;
     clearing = action == Clearance ? actor : -1;
     if (passer >= 0) {
       // Credit the player who cut the pass, even if a teammate gathers it.
@@ -120,7 +150,6 @@ struct DefenseTracker {
     }
     if (action == Challenge) start(actor);
     if (challenger < 0) return;
-    if (actor == challenger) intervened = 1;
     if (actor == challenger && action == Challenge) touched = 1;
     else if (actor != opponent && actor != challenger) ambiguous = 1;
   }
@@ -145,6 +174,7 @@ struct DefenseTracker {
   }
 
   void stop() {
+    takeOns.carrier = -1;
     release();
     interceptor = clearing = -1;
   }

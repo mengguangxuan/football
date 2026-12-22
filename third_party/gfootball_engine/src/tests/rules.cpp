@@ -285,10 +285,8 @@ void contestRules() {
     int a = Possession::id(side, 4), b = Possession::id(1 - side, 9);
     int d = side == 0 ? 1 : -1;
     D game;
-    game.control(a);
-    game.start(b);
-    game.positions(0, d, 1);
-    game.advance(0, 0, 55, true, a);
+    game.takeOns.beginStep(a, 33);
+    assert(!game.takeOns.sample(b, 0, 0, d * 1200, 500));
     game.aerial(a, b, 33);
     Snapshot saved;
     game.process(&saved);
@@ -296,14 +294,25 @@ void contestRules() {
     saved.reading = true;
     loaded.process(&saved);
     loaded.aerial(b, a, 35);
-    loaded.positions(2*d, d, 0);
-    loaded.advance(0, 0, 55, false, a);
-    assert(loaded.players[a].takeOnsWon == 1 && loaded.players[b].dribbledPast == 1);
+    loaded.takeOns.beginStep(a, 34);
+    assert(loaded.takeOns.sample(b, 1100*d, 0, 500*d, 0));
+    loaded.takeOns.beginStep(a, 35);
+    assert(!loaded.takeOns.sample(b, 1200*d, 0, 500*d, 0));
     assert(loaded.players[a].aerialWon == 1 && loaded.players[b].aerialLost == 1 &&
            !loaded.players[b].aerialWon);
-    game.positions(0, -d, 0);
-    game.advance(0, 0, 55, false, a);
-    assert(game.players[a].won == 1 && !game.players[a].takeOnsWon);
+    game.takeOns.beginStep(a, 34);
+    assert(!game.takeOns.sample(b, 0, 0, -d*1000, 0));  // shielding
+    game.takeOns.beginStep(a, 36);
+    assert(!game.takeOns.sample(b, d*1500, 0, 0, 0));  // broken control
+    game.takeOns.beginStep(a, 37);
+    assert(!game.takeOns.sample(b, 0, 0, d*1200, 2000));
+    game.takeOns.beginStep(a, 38);
+    assert(!game.takeOns.sample(b, 1500*d, 0, 0, 2000));  // wide run
+    game.takeOns.beginStep(a, 39);
+    assert(!game.takeOns.sample(b, 0, 0, d*1200, 0));
+    game.touch(b, D::Passive, -1);
+    game.takeOns.beginStep(a, 40);
+    assert(!game.takeOns.sample(b, d*1500, 0, 0, 0));  // opponent touch
   }
   assert(D::contests(2, 1.5f, -10) && !D::contests(2.1f, 2, 0));
   assert(!D::contests(1, 1.4f, 0) && !D::contests(1, 2, 11));

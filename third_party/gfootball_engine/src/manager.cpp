@@ -202,6 +202,16 @@ void Match::SampleOpenPlay(bool retained) {
   auto& half = spatial[GetMatchPhase() == e_MatchPhase_1stHalf ? 0 : 1];
   const int carrier = !retained && possession.loose == 0 && possession.passer < 0 &&
       possession.shooter < 0 && !possession.emergency ? possession.lastExclusive : -1;
+  auto& defense = possession.defense;
+  auto& takeOns = defense.takeOns;
+  takeOns.beginStep(GetReferee()->PendingAdvantage() ? -1 : carrier, physicsTick);
+  int carrierX = 0, carrierY = 0;
+  if (takeOns.carrier >= 0) {
+    auto* p = GetTeam(manager::Possession::team(carrier))->GetSquad().at(carrier % manager::max_squad).get();
+    const auto pos = p->GetPitchPosition();
+    carrierX = int(std::lround(pos.coords[0] * 1000));
+    carrierY = int(std::lround(pos.coords[1] * 1000));
+  }
   for (int side : {0, 1}) {
     manager::FormationBounds bounds;
     for (auto* p : GetTeam(side)->GetAllPlayers()) {
@@ -210,6 +220,10 @@ void Match::SampleOpenPlay(bool retained) {
       const auto pos = p->GetPitchPosition();
       const int x = int(std::lround(pos.coords[0] * 1000));
       const int y = int(std::lround(pos.coords[1] * 1000));
+      if (takeOns.sample(actor, carrierX, carrierY, x, y)) {
+        ++defense.players[carrier].takeOnsWon;
+        ++defense.players[actor].dribbledPast;
+      }
       half.players[actor].sample(side, physicsTick, x, y, actor == carrier,
           int(std::lround((1.0f - p->GetFatigueFactorInv()) * 1000000)));
       const auto role = p->GetFormationEntry().role;
@@ -253,11 +267,6 @@ void GameEnv::ManagerTick() {
       if (defense.challenger >= 0) {
         const int id = defense.challenger;
         auto* player = m->GetTeam(manager::Possession::team(id))->GetSquad().at(id % manager::max_squad).get();
-        const int other = defense.opponent;
-        auto* carrier = m->GetTeam(manager::Possession::team(other))->GetSquad().at(other % manager::max_squad).get();
-        const auto from = carrier->GetPitchPosition();
-        const auto to = player->GetPitchPosition();
-        defense.positions(from.coords[0], to.coords[0], from.coords[1] - to.coords[1]);
         const auto action = player->GetCurrentFunctionType();
         active = action == e_FunctionType_Sliding || action == e_FunctionType_Interfere;
       }
