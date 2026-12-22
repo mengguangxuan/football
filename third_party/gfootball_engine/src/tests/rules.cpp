@@ -64,7 +64,7 @@ void possessionRules() {
   game.contact(a, "Pass", 4);
   game.step(c);
   game.step(c);
-  assert(game.players[a].failed == 1 && game.losses[0] == 1);
+  assert(game.players[a].failed == 1 && game.movement[0].turnovers.size() == 1);
   game.contact(c, "Pass", 5);
   game.step(-1);
   game.end(false);  // unresolved at the whistle
@@ -81,7 +81,7 @@ void possessionRules() {
   game.contact(b, "Shot", 9);
   game.goal(b);
   assert(game.players[a].keyPasses == 2 && game.players[a].assists == 1);
-  assert(game.losses[0] == 1);  // a saved shot is not a turnover
+  assert(game.movement[0].turnovers.size() == 1);  // a saved shot is not a turnover
   game.contact(a, "Pass", 10);
   game.step(a);
   game.contact(a, "Touch", 11);
@@ -105,7 +105,7 @@ void possessionRules() {
   game.contact(c, "Touch", 18);
   game.step(c);
   game.step(c);  // intercepted after the deflection
-  assert(game.players[a].failed == 4 && game.losses[0] == 2);
+  assert(game.players[a].failed == 4 && game.movement[0].turnovers.size() == 2);
   assert(game.live == game.controlled[0] + game.controlled[1] + game.contested);
 }
 
@@ -119,7 +119,7 @@ void contestedPass() {
   play.contact(b, "Touch", 3);
   play.step(b, true);
   play.step(c, true);
-  assert(play.contested == 4 && play.passer == a && play.losses[0] == 0);
+  assert(play.contested == 4 && play.passer == a && play.movement[0].turnovers.size() == 0);
   play.step(b);
   Snapshot saved;
   play.process(&saved);
@@ -134,14 +134,14 @@ void contestedPass() {
     p->contact(b, "Shot", 7);
     p->step(c, true, true);  // keeper secures a contested shot
     assert(p->players[a].keyPasses == 1 && p->players[b].touches == 2);
-    assert(p->controlled[1] == 1 && p->losses[0] == 0);
+    assert(p->controlled[1] == 1 && p->movement[0].turnovers.size() == 0);
     p->contact(c, "Pass", 8);
     p->step(b);
     p->step(a);  // different teammate, still no confirmed receiver
     assert(p->passer == c);
     p->step(a);
     p->step(a);
-    assert(p->players[c].failed == 1 && p->losses[1] == 1);
+    assert(p->players[c].failed == 1 && p->movement[1].turnovers.size() == 1);
     p->end(false);
     assert(p->live == p->controlled[0] + p->controlled[1] + p->contested);
   }
@@ -158,11 +158,11 @@ void interruptedControl() {
   play.step(opponent);
   play.step(opponent, true);
   play.step(opponent);
-  assert(play.players[passer].attempts == 1 && play.losses[0] == 0);
+  assert(play.players[passer].attempts == 1 && play.movement[0].turnovers.size() == 0);
   play.contact(teammate, "Pass", 6);  // first-time pass beats a deflection
   assert(play.players[passer].completed == 1 && play.passer == teammate);
   play.step(opponent, false, true);  // clean catch, no second sample needed
-  assert(play.players[teammate].failed == 1 && play.losses[0] == 1);
+  assert(play.players[teammate].failed == 1 && play.movement[0].turnovers.size() == 1);
   play.contact(opponent, "Pass", 7);
   play.step(teammate);
   play.end(false);
@@ -324,7 +324,64 @@ void defenseRules() {
   rejects([&] { d.process(&invalid); });
 }
 
+void movementRules() {
+  const int a = Possession::id(0, 7), b = Possession::id(0, 12);
+  const int c = Possession::id(1, 8), d = Possession::id(1, 9);
+  Possession p;
+  p.current = BallSample::capture(-10, 3, true, 100, 1);
+  p.contact(a, "Pass", 1);
+  p.step(-1);
+  Snapshot saved;
+  p.process(&saved);
+  Possession loaded;
+  saved.reading = true;
+  loaded.process(&saved);
+  loaded.current = BallSample::capture(20, 5, false, 300, 3);
+  loaded.contact(b, "Pass", 3);
+  auto& home = loaded.movement[0];
+  assert(home.passes.size() == 1 && home.passes[0].receiver == 12);
+  assert(home.passes[0].start.x == 10000 && home.passes[0].start.y == -3000);
+  assert(loaded.players[a].progressive == 1 && loaded.players[a].finalThirdEntries == 1);
+  loaded.current = BallSample::capture(21, 9, false, 400, 4);
+  loaded.contact(c, "Touch", 4);
+  loaded.step(c);
+  loaded.current = BallSample::capture(22, 9, false, 500, 5);
+  loaded.step(c);
+  assert(home.turnovers.size() == 1 && home.turnovers[0].cause == Turnover::Interception);
+  assert(home.turnovers[0].loss.x == 20000 && home.turnovers[0].recovery.x == 22000);
+  assert(home.turnovers[0].recoveredBy == 8 && home.turnovers[0].lostBy == 12);
+  assert(home.passes[1].result == PassAttempt::OpponentControl);
+  loaded.current = BallSample::capture(-29, 1, false, 600, 6);
+  loaded.contact(c, "Pass", 6);
+  loaded.current = BallSample::capture(38.5f, -20.15f, true, 700, 7);
+  loaded.contact(d, "Shot", 7);
+  assert(loaded.players[c].forward == 1 && !loaded.players[c].progressive);
+  assert(loaded.players[c].boxEntries == 1 && !loaded.players[c].finalThirdEntries);
+  loaded.control(a);
+  assert(loaded.movement[1].turnovers.empty());
+  loaded.contact(a, "Pass", 8);
+  loaded.offside(0);
+  assert(home.passes.back().result == PassAttempt::Offside);
+  loaded.contact(a, "Pass", 9);
+  loaded.end(true);
+  assert(home.passes.back().result == PassAttempt::Out);
+  loaded.contact(a, "Pass", 10);
+  loaded.end(false);
+  assert(home.passes.back().result == PassAttempt::Unresolved && home.turnovers.size() == 1);
+  loaded.control(a);
+  loaded.contact(c, "Touch", 11, DefenseTracker::Challenge);
+  loaded.control(d);
+  assert(home.turnovers.back().cause == Turnover::Tackle && home.turnovers.back().recoveredBy == 9);
+  Snapshot again;
+  loaded.process(&again);
+  again.reading = true;
+  Possession finalState;
+  finalState.process(&again);
+  assert(finalState.movement[0].passes.size() == 5 && finalState.movement[0].turnovers.size() == 2);
+}
+
 int main() {
+  movementRules();
   defenseRules();
   shotRules();
   possessionRules();

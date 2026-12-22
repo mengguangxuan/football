@@ -280,6 +280,9 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
           std::abs(ball.coords[1]) <= 20.15f) touch = Defense::Clearance;
       else kind = function == e_FunctionType_Shot ? "Touch" : "Pass";
     }
+    const auto location = match->GetBall()->Predict(0);
+    match->possession.current = manager::BallSample::capture(location.coords[0], location.coords[1],
+        match->isBallMirrored(), match->GetMatchTime_ms(), match->physicsTick);
     match->possession.contact(actor, kind, match->physicsTick, touch);
     if (touch == Defense::Clearance || !strcmp(kind, "Pass")) match->shots.finish(false);
     else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {

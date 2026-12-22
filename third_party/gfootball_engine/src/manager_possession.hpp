@@ -3,23 +3,38 @@
 #include <array>
 #include <cstring>
 #include "manager_defense.hpp"
+#include "manager_movement.hpp"
 
 namespace manager {
 // Only stable registration indices cross a snapshot. No simulation pointers.
 struct Passing {
   int touches = 0, attempts = 0, completed = 0, failed = 0, unresolved = 0;
   int keyPasses = 0, assists = 0;
+  int forward = 0, progressive = 0, finalThirdEntries = 0, boxEntries = 0;
   int lastTouchTick = -1;
+
+  void complete(int side, const BallSample& from, const BallSample& to) {
+    ++completed;
+    const int gain = to.forward(side) - from.forward(side);
+    forward += gain > 0;
+    progressive += gain >= 10000;
+    finalThirdEntries += !from.finalThird(side) && to.finalThird(side);
+    boxEntries += !from.box(side) && to.box(side);
+  }
 
   template<class State> void process(State* s) {
     for (int* n : {&touches, &attempts, &completed, &failed, &unresolved,
-                   &keyPasses, &assists, &lastTouchTick}) s->process(*n);
+                   &keyPasses, &assists, &forward, &progressive, &finalThirdEntries, &boxEntries, &lastTouchTick}) s->process(*n);
   }
 
   void add(const Passing& p) {
     touches += p.touches;
     attempts += p.attempts;
     completed += p.completed;
+    forward += p.forward;
+    progressive += p.progressive;
+    finalThirdEntries += p.finalThirdEntries;
+    boxEntries += p.boxEntries;
     failed += p.failed;
     unresolved += p.unresolved;
     keyPasses += p.keyPasses;
@@ -35,24 +50,33 @@ struct Possession {
   }
   static int team(int actor) { return actor / max_squad; }
   std::array<Passing, 2 * max_squad> players{};
-  std::array<int, 2> controlled{}, losses{};
+  std::array<int, 2> controlled{};
+  std::array<BallMovement, 2> movement;
+  BallSample lastControl, current;
+  int controller = -1, emergency = 0;
   int live = 0, contested = 0, loose = 0, releaseTick = -1;
   int lastExclusive = -1;
   int owner = -1, passer = -1, provider = -1, receiver = -1, shooter = -1, assist = -1;
 
   template<class State> void process(State* s) {
     defense.process(s);
+    for (auto& m : movement) m.process(s);
+    lastControl.process(s);
+    s->process(controller);
+    s->process(emergency);
     for (auto& p : players) p.process(s);
-    for (int* n : {&controlled[0], &controlled[1], &losses[0], &losses[1],
+    for (int* n : {&controlled[0], &controlled[1],
                    &live, &contested, &loose, &releaseTick, &owner, &passer, &provider,
                    &receiver, &shooter, &assist, &lastExclusive}) s->process(*n);
-    for (int actor : {passer, provider, receiver, shooter, assist, lastExclusive})
+    for (int actor : {controller, passer, provider, receiver, shooter, assist, lastExclusive})
       require(actor >= -1 && actor < 2 * max_squad, "invalid saved possession actor");
-    require(owner >= -1 && owner < 2, "invalid saved possession team");
+    require(owner >= -1 && owner < 2 && (owner < 0 ? controller < 0 : controller >= 0 && team(controller) == owner),
+            "invalid saved possession team");
   }
 
   void control(int actor) {
-    defense.control(actor);
+    const bool intercepted = defense.interceptor >= 0 && team(defense.interceptor) == team(actor);
+    const bool tackled = defense.control(actor);
     int side = team(actor);
     // Credit the first exclusive sample once the same player confirms it.
     if (lastExclusive == actor && loose > 0) {
@@ -63,20 +87,34 @@ struct Possession {
     if (owner == side) controlled[side] += loose;
     else {
       contested += loose;
-      if (owner >= 0 && shooter < 0) ++losses[owner];
+      if (owner >= 0 && shooter < 0) {
+        const auto cause = passer >= 0 ? (intercepted ? Turnover::Interception : Turnover::FailedPass)
+            : tackled ? Turnover::Tackle : emergency ? Turnover::Clearance : Turnover::Unknown;
+        movement[owner].turnovers.push_back({controller % max_squad, actor % max_squad,
+                                             cause, lastControl, current});
+      }
     }
     loose = 0;
     owner = side;
     if (actor != receiver) provider = receiver = -1;
     if (passer >= 0) {
       if (team(passer) == side && actor != passer) {
-        ++players[passer].completed;
+        players[passer].complete(side, lastControl, current);
+        movement[side].passes.push_back({passer % max_squad, actor % max_squad,
+                                         PassAttempt::Completed, lastControl, current});
         provider = passer;
         receiver = actor;
-      } else ++players[passer].failed;
+      } else {
+        ++players[passer].failed;
+        movement[team(passer)].passes.push_back({passer % max_squad, -1,
+            actor == passer ? PassAttempt::SelfRecovery : PassAttempt::OpponentControl, lastControl, current});
+      }
       passer = -1;
     }
     shooter = assist = -1;
+    controller = actor;
+    lastControl = current;
+    emergency = 0;
   }
 
   // Called after the referee has processed the contact, including offside.
@@ -90,6 +128,7 @@ struct Possession {
     defense.touch(actor, action, passer);
     if (action == DefenseTracker::Clearance) {
       control(actor);
+      emergency = 1;
       defense.release();
       provider = receiver = -1;
     } else if (!std::strcmp(kind, "Pass")) {
@@ -146,18 +185,21 @@ struct Possession {
   // The referee has ruled out a legal reception. A pending pass by the
   // other side cannot be attributed to the offside player.
   void offside(int side) {
-    end(passer >= 0 && team(passer) == side);
+    end(passer >= 0 && team(passer) == side, true);
   }
 
-  void end(bool failed) {
+  void end(bool failed, bool offside = false) {
     defense.stop();
     if (passer >= 0) {
+      const auto result = failed ? (offside ? PassAttempt::Offside : PassAttempt::Out) : PassAttempt::Unresolved;
+      movement[team(passer)].passes.push_back({passer % max_squad, -1, result, lastControl, {}});
       if (failed) ++players[passer].failed;
       else ++players[passer].unresolved;
     }
     contested += loose;
     loose = 0;
-    lastExclusive = owner = passer = provider = receiver = shooter = assist = -1;
+    emergency = 0;
+    controller = lastExclusive = owner = passer = provider = receiver = shooter = assist = -1;
   }
 };
 }  // namespace manager

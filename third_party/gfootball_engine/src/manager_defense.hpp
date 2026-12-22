@@ -40,14 +40,16 @@ struct DefenseTracker {
             "invalid duel");
   }
 
-  void resolve(int winner = -1) {
-    if (challenger < 0) return;
+  bool resolve(int winner = -1) {
+    if (challenger < 0) return false;
+    bool tackle = false;
     if (winner < 0 || ambiguous || (!touched && winner == side(challenger))) {
       ++players[challenger].unresolved;
       ++players[opponent].unresolved;
     } else if (winner == side(challenger) && touched) {
       ++players[challenger].won;
       ++players[challenger].tackles;
+      tackle = true;
       ++players[opponent].lost;
     } else {
       ++players[opponent].won;
@@ -55,6 +57,7 @@ struct DefenseTracker {
     }
     challenger = opponent = -1;
     touched = age = ambiguous = 0;
+    return tackle;
   }
 
   void start(int actor) {
@@ -81,16 +84,18 @@ struct DefenseTracker {
     else if (actor != opponent && actor != challenger) ambiguous = 1;
   }
 
-  void control(int actor) {
+  bool control(int actor) {
+    bool tackle = false;
     if (interceptor >= 0 && side(actor) == side(interceptor))
       ++players[interceptor].interceptions;
     interceptor = -1;
     if (challenger >= 0) {
-      if (touched) resolve(side(actor));
+      if (touched) tackle = resolve(side(actor));
       else if (actor != opponent) resolve();
     }
     carrier = actor;
     sinceControl = 0;
+    return tackle;
   }
 
   void release() {

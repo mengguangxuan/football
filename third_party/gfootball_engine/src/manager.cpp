@@ -220,6 +220,9 @@ void GameEnv::ManagerTick() {
       }
       auto& defense = m->possession.defense;
       if (m->GetReferee()->PendingAdvantage()) defense.stop();
+      const auto ball = m->GetBall()->Predict(0);
+      m->possession.current = manager::BallSample::capture(ball.coords[0], ball.coords[1],
+          m->isBallMirrored(), m->GetMatchTime_ms(), m->physicsTick);
       m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1,
                          disputed, retained);
       bool active = false;
@@ -229,7 +232,6 @@ void GameEnv::ManagerTick() {
         const auto action = player->GetCurrentFunctionType();
         active = action == e_FunctionType_Sliding || action == e_FunctionType_Interfere;
       }
-      const auto ball = m->GetBall()->Predict(0);
       defense.advance(m->isBallMirrored() ? -ball.coords[0] : ball.coords[0],
                       ball.coords[1], pitchHalfW, active,
                       m->possession.loose == 0 ? m->possession.lastExclusive : -1);
