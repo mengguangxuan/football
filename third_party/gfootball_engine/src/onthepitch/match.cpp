@@ -866,6 +866,8 @@ static int ObservationSlot(Player *player) {
 void Match::RecordFact(const char *kind, Player *actor, Player *other,
                        e_TouchType touch, const Vector3 *location) {
   if (GetScenarioConfig().ManagerMode()) {
+    if (!strcmp(kind, "FoulCandidate") || !strcmp(kind, "Foul"))
+      possession.defense.stop();
     const bool goal = !strcmp(kind, "Goal") || !strcmp(kind, "OwnGoal");
     if (!goal && strcmp(kind, "Shot") && strcmp(kind, "Foul") &&
         strcmp(kind, "Yellow") && strcmp(kind, "Red")) return;

@@ -1069,6 +1069,9 @@ void ElizaController::_AddPanicPass(std::vector<PlayerCommand> &commandQueue) {
   sensibleAwayDir.Normalize(player->GetDirectionVec());
 
   PlayerCommand command;
+  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
+      CastPlayer()->GetDynamicFormationEntry().role != e_PlayerRole_GK)
+    command.modifier |= e_PlayerCommandModifier_Emergency;
   command.useDesiredMovement = false;
   command.useDesiredLookAt = false;
 

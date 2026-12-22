@@ -129,7 +129,8 @@ enum e_MatchPhase {
 enum e_PlayerCommandModifier {
   e_PlayerCommandModifier_None = 0,
   e_PlayerCommandModifier_KnockOn = 1,
-  e_PlayerCommandModifier_RecordShot = 2
+  e_PlayerCommandModifier_RecordShot = 2,
+  e_PlayerCommandModifier_Emergency = 4
 };
 
 class IController;

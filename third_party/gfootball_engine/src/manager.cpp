@@ -218,8 +218,21 @@ void GameEnv::ManagerTick() {
         auto* last = m->GetLastTouchPlayer();
         if (last && last->IsActive() && last->HasPossession()) p = last;
       }
+      auto& defense = m->possession.defense;
+      if (m->GetReferee()->PendingAdvantage()) defense.stop();
       m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1,
                          disputed, retained);
+      bool active = false;
+      if (defense.challenger >= 0) {
+        const int id = defense.challenger;
+        auto* player = m->GetTeam(manager::Possession::team(id))->GetSquad().at(id % manager::max_squad).get();
+        const auto action = player->GetCurrentFunctionType();
+        active = action == e_FunctionType_Sliding || action == e_FunctionType_Interfere;
+      }
+      const auto ball = m->GetBall()->Predict(0);
+      defense.advance(m->isBallMirrored() ? -ball.coords[0] : ball.coords[0],
+                      ball.coords[1], pitchHalfW, active,
+                      m->possession.loose == 0 ? m->possession.lastExclusive : -1);
       if (m->possession.shooter < 0) m->shots.finish(false);
     }
   }

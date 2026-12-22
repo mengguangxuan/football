@@ -269,8 +269,19 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
   if (kind && GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
       match->IsInPlay() && !match->IsGoalScored()) {
     int actor = manager::Possession::id(GetID(), player->squadIndex);
-    match->possession.contact(actor, kind, match->physicsTick);
-    if (!strcmp(kind, "Pass")) match->shots.finish(false);
+    using Defense = manager::DefenseTracker;
+    const auto function = player->GetCurrentFunctionType();
+    auto touch = touchType == e_TouchType_Accidental ? Defense::Passive : Defense::Deliberate;
+    if (!strcmp(kind, "Challenge"))
+      touch = Defense::Challenge;
+    if (!strcmp(kind, "Emergency")) {
+      const auto ball = match->GetBall()->Predict(0);
+      if (ball.coords[0] * GetDynamicSide() >= pitchHalfW - 16.5f &&
+          std::abs(ball.coords[1]) <= 20.15f) touch = Defense::Clearance;
+      else kind = function == e_FunctionType_Shot ? "Touch" : "Pass";
+    }
+    match->possession.contact(actor, kind, match->physicsTick, touch);
+    if (touch == Defense::Clearance || !strcmp(kind, "Pass")) match->shots.finish(false);
     else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
       using Shot = manager::ShotTracker;
       auto action = Shot::Uncertain;

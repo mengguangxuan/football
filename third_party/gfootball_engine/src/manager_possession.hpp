@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstring>
+#include "manager_defense.hpp"
 
 namespace manager {
 // Only stable registration indices cross a snapshot. No simulation pointers.
@@ -27,6 +28,7 @@ struct Passing {
 };
 
 struct Possession {
+  DefenseTracker defense;
   static int id(int side, int index) {
     require(side >= 0 && side < 2 && index >= 0 && index < max_squad, "invalid possession actor");
     return side * max_squad + index;
@@ -39,6 +41,7 @@ struct Possession {
   int owner = -1, passer = -1, provider = -1, receiver = -1, shooter = -1, assist = -1;
 
   template<class State> void process(State* s) {
+    defense.process(s);
     for (auto& p : players) p.process(s);
     for (int* n : {&controlled[0], &controlled[1], &losses[0], &losses[1],
                    &live, &contested, &loose, &releaseTick, &owner, &passer, &provider,
@@ -49,6 +52,7 @@ struct Possession {
   }
 
   void control(int actor) {
+    defense.control(actor);
     int side = team(actor);
     // Credit the first exclusive sample once the same player confirms it.
     if (lastExclusive == actor && loose > 0) {
@@ -76,20 +80,28 @@ struct Possession {
   }
 
   // Called after the referee has processed the contact, including offside.
-  void contact(int actor, const char* kind, int tick) {
+  void contact(int actor, const char* kind, int tick,
+               DefenseTracker::Touch action = DefenseTracker::Deliberate) {
     auto& p = players[actor];
     if (p.lastTouchTick != tick) {
       p.lastTouchTick = tick;
       ++p.touches;
     } else if (releaseTick == tick && (passer == actor || shooter == actor)) return;
-    if (!std::strcmp(kind, "Pass")) {
+    defense.touch(actor, action, passer);
+    if (action == DefenseTracker::Clearance) {
+      control(actor);
+      defense.release();
+      provider = receiver = -1;
+    } else if (!std::strcmp(kind, "Pass")) {
       control(actor);
       ++p.attempts;
+      defense.release();
       releaseTick = tick;
       passer = actor;
       provider = receiver = -1;
     } else if (!std::strcmp(kind, "Shot")) {
       control(actor);
+      defense.release();
       releaseTick = tick;
       shooter = actor;
       if (receiver == actor && provider >= 0) {
@@ -138,6 +150,7 @@ struct Possession {
   }
 
   void end(bool failed) {
+    defense.stop();
     if (passer >= 0) {
       if (failed) ++players[passer].failed;
       else ++players[passer].unresolved;

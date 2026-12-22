@@ -240,7 +240,92 @@ void shotRules() {
   assert(match.players[keeper].held == 1 && match.players[keeper].parried == 1);
 }
 
+void defenseRules() {
+  const int a = Possession::id(0, 7), b = Possession::id(1, 5), c = Possession::id(1, 6);
+  using D = DefenseTracker;
+  Possession play;
+  auto& d = play.defense;
+  play.control(a);
+  d.start(b);
+  d.start(b);
+  play.contact(b, "Touch", 5, D::Challenge);
+  play.contact(b, "Touch", 5, D::Challenge);
+  play.step(b, true);
+  Snapshot saved;
+  play.process(&saved);
+  saved.reading = true;
+  Possession restored;
+  restored.process(&saved);
+  restored.step(b);
+  restored.step(b);
+  assert(restored.defense.players[b].tackles == 1 && restored.defense.players[a].lost == 1);
+  play.step(c);
+  play.step(c);
+  assert(d.players[b].won == 1 && d.players[b].tackles == 1 && !d.players[c].won);
+  play.end(false);
+
+  play.control(a);
+  d.start(b);
+  d.advance(0, 0, 55, false, a);
+  assert(d.players[a].won == 1 && d.players[b].lost == 1);
+  d.start(b);
+  d.start(c);
+  play.control(b);
+  assert(d.players[b].unresolved == 1 && d.players[a].unresolved == 1);
+  play.control(a);
+  play.contact(b, "Touch", 7, D::Challenge);
+  d.stop();  // possible foul
+  play.control(b);
+  assert(d.players[b].unresolved == 2 && d.players[b].won == 1);
+  play.end(false);
+
+  play.contact(a, "Pass", 10);
+  play.contact(b, "Touch", 12, D::Challenge);
+  play.control(b);
+  assert(d.players[b].interceptions == 1 && d.players[b].tackles == 1);
+  play.contact(a, "Pass", 20);
+  play.contact(b, "Touch", 22, D::Passive);
+  play.control(b);
+  assert(d.players[b].interceptions == 1);
+  play.contact(a, "Pass", 30);
+  play.contact(b, "Touch", 33);
+  play.end(false);
+  assert(d.players[b].interceptions == 1);
+
+  play.contact(a, "Pass", 35);
+  play.contact(b, "Touch", 36);
+  play.contact(c, "Touch", 37);
+  play.control(c);
+  assert(d.players[b].interceptions == 2 && !d.players[c].interceptions);
+  play.end(false);
+  play.contact(a, "Emergency", 40, D::Clearance);
+  d.advance(-42, 0, 55, false, -1);
+  assert(!d.players[a].clearances);
+  d.advance(-38, 0, 55, false, -1);
+  d.advance(-35, 0, 55, false, -1);
+  assert(d.players[a].clearances == 1 && play.players[a].attempts == 4);
+  play.contact(b, "Emergency", 45, D::Clearance);
+  play.contact(a, "Touch", 46);
+  d.advance(35, 0, 55, false, -1);
+  assert(!d.players[b].clearances);
+  play.contact(b, "Emergency", 50, D::Clearance);
+  d.advance(38, 0, 55, false, -1);
+  assert(d.players[b].clearances == 1);
+  play.contact(b, "Emergency", 60, D::Clearance);
+  d.advance(41, 21, 55, false, -1);
+  d.advance(37, 18, 55, false, -1);
+  assert(d.players[b].clearances == 1);
+  play.control(a);
+  for (int i = 0; i < 31; ++i) d.advance(0, 0, 55, false, -1);
+  d.start(b);
+  assert(d.challenger < 0);
+  d.challenger = 2 * max_squad;
+  Snapshot invalid;
+  rejects([&] { d.process(&invalid); });
+}
+
 int main() {
+  defenseRules();
   shotRules();
   possessionRules();
   contestedPass();

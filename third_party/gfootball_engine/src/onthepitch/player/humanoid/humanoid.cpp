@@ -385,6 +385,7 @@ void Humanoid::Process() {
 
       radian nextBodyAngle = startAngle + currentAnim.anim->GetOutgoingAngle() + currentAnim.anim->GetOutgoingBodyAngle() + currentAnim.rotationSmuggle.end;
 
+      const bool emergency = currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_Emergency;
       if (currentAnim.functionType == e_FunctionType_Trap ||
           (currentAnim.functionType == e_FunctionType_BallControl &&
            CastPlayer()->HasPossession() == false)) {
@@ -507,7 +508,7 @@ void Humanoid::Process() {
         match->GetBall()->SetRotation(xRot, yRot, zcurve, 0.9f * (1.0f - bumpyRideBias));
 
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
-            "Pass", targetPlayer && targetPlayer->GetTeam() == team ? targetPlayer : nullptr);
+            emergency ? "Emergency" : "Pass", targetPlayer && targetPlayer->GetTeam() == team ? targetPlayer : nullptr);
       }
 
       else if (currentAnim.functionType == e_FunctionType_Shot) {
@@ -540,7 +541,7 @@ void Humanoid::Process() {
         match->GetBall()->Touch(touchVec);
         match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
-            (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) ? "Shot" : "Touch");
+            (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) ? "Shot" : (emergency ? "Emergency" : "Touch"));
         if (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot)
           match->RecordShot(CastPlayer());
       }
@@ -561,7 +562,8 @@ void Humanoid::Process() {
 
         match->GetBall()->Touch(touchVec);
         match->GetBall()->SetRotation(xRot, yRot, 0.3f * (1.0f - bumpyRideBias));
-        team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental); // it's not truly accidental, but the resulting direction somewhat is, so goalies may fetch these balls
+        team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental,
+            GetScenarioConfig().ManagerMode() ? "Challenge" : "Touch"); // it's not truly accidental, but the resulting direction somewhat is, so goalies may fetch these balls
       }
 
       else if (currentAnim.functionType == e_FunctionType_Deflect) {
@@ -615,7 +617,8 @@ void Humanoid::Process() {
 
         match->GetBall()->Touch(touchVec);
 
-        team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental);
+        team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental,
+            GetScenarioConfig().ManagerMode() ? "Challenge" : "Touch");
       }
     }
   }
@@ -1628,6 +1631,12 @@ bool Humanoid::SelectAnim(const PlayerCommand &command,
     currentAnim.positions.assign(positions_tmp.begin(), positions_tmp.end());
     currentAnim.positionOffset = Vector3(0);
     currentAnim.originatingCommand = command;
+    if ((currentAnim.functionType == e_FunctionType_Sliding ||
+         currentAnim.functionType == e_FunctionType_Interfere) &&
+        GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
+        match->IsInPlay() && !match->IsInSetPiece() && !match->IsGoalScored() &&
+        (match->GetBall()->Predict(0).Get2D() - spatialState.position).GetLength() <= 3.0f)
+      match->possession.defense.start(manager::Possession::id(team->GetID(), CastPlayer()->squadIndex));
     currentAnim.movementSmuggle = CalculateMovementSmuggle(command.desiredDirection, command.desiredVelocityFloat);
     currentAnim.movementSmuggleOffset = Vector3(0);
     return true;
