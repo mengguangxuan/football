@@ -51,7 +51,22 @@ bool clearTarget(Predict predict, int horizon, int direction, float pitch, float
   return false;
 }
 
+struct ShotAttempt {
+  enum Outcome { Goal, Held, Parried, Blocked, OffTarget, Unresolved };
+  int shooter, phase, result, woodwork, multiple;
+  BallSample start;
+  template<class State> void process(State* s) {
+    for (int* n : {&shooter, &phase, &result, &woodwork, &multiple}) s->process(*n);
+    start.process(s);
+    require(shooter >= 0 && shooter < max_squad && result >= Goal && result <= Unresolved &&
+            phase >= -1, "invalid shot detail");
+  }
+};
+
 struct ShotTracker {
+  std::array<std::vector<ShotAttempt>, 2> attempts;
+  BallSample release;
+  int phase = -1;
   enum Contact { None, Block, Hold, Parry, Uncertain };
   std::array<Shooting, 2 * max_squad> players{};
   int firstOpponent = -1, multiple = 0, redirectedOnTarget = 0, lineBlock = 0;
@@ -59,6 +74,9 @@ struct ShotTracker {
 
   template<class State> void process(State* s) {
     for (auto& p : players) p.process(s);
+    for (auto& rows : attempts) BallMovement::rows(s, rows);
+    release.process(s);
+    s->process(phase);
     for (int* n : {&shooter, &defender, &contact, &projected, &frame, &firstOpponent, &multiple, &redirectedOnTarget, &lineBlock}) s->process(*n);
     for (int actor : {shooter, defender, firstOpponent})
       require(actor >= -1 && actor < 2 * max_squad, "invalid shot actor");
@@ -66,10 +84,12 @@ struct ShotTracker {
             (contact == None || defender >= 0), "invalid shot contact");
   }
 
-  void begin(int actor, bool target, bool inside = false) {
+  void begin(int actor, bool target, const BallSample& at = {}, int phaseIndex = -1) {
     finish(false);
     shooter = actor;
-    players[actor].insideBox += inside;
+    release = at;
+    phase = phaseIndex;
+    players[actor].insideBox += at.box(Possession::team(actor));
     firstOpponent = -1;
     multiple = redirectedOnTarget = lineBlock = 0;
     defender = -1;
@@ -111,33 +131,39 @@ struct ShotTracker {
                 std::abs(y) < 3.52f && z >= 0 && z < 2.32f;
   }
 
-  void goal(int scorer) {
+  void resolve(ShotAttempt::Outcome result) {
     if (shooter < 0) return;
-    if (shooter == scorer) ++players[shooter].onTarget;
-    else ++players[shooter].unresolved;
+    auto& shot = players[shooter];
+    attempts[Possession::team(shooter)].push_back(
+        {shooter % max_squad, phase, result, frame, multiple, release});
+    switch (result) {
+      case ShotAttempt::Goal: ++shot.onTarget; break;
+      case ShotAttempt::Held: ++shot.onTarget; ++players[defender].held; break;
+      case ShotAttempt::Parried: ++shot.onTarget; ++players[defender].parried; break;
+      case ShotAttempt::Blocked:
+        ++shot.blocked;
+        ++players[defender].blocks;
+        players[defender].goalLineBlocks += lineBlock;
+        break;
+      case ShotAttempt::OffTarget: ++shot.offTarget; break;
+      case ShotAttempt::Unresolved: ++shot.unresolved; break;
+    }
     shooter = -1;
   }
 
-  // A whistle or period boundary may interrupt a ball still in flight.
-  void interrupt() {
-    if (shooter >= 0) ++players[shooter].unresolved;
-    shooter = -1;
+  void goal(int scorer) {
+    resolve(shooter == scorer ? ShotAttempt::Goal : ShotAttempt::Unresolved);
   }
+
+  void interrupt() { resolve(ShotAttempt::Unresolved); }
 
   void finish(bool out) {
     if (shooter < 0) return;
-    auto& shot = players[shooter];
-    if (projected && (contact == Hold || contact == Parry)) {
-      ++shot.onTarget;
-      if (contact == Hold) ++players[defender].held;
-      else ++players[defender].parried;
-    } else if (projected && contact == Block && !redirectedOnTarget) {
-      ++shot.blocked;
-      ++players[defender].blocks;
-      players[defender].goalLineBlocks += lineBlock;
-    } else if (contact == None && (out || frame)) ++shot.offTarget;
-    else ++shot.unresolved;
-    shooter = -1;
+    if (projected && contact == Hold) resolve(ShotAttempt::Held);
+    else if (projected && contact == Parry) resolve(ShotAttempt::Parried);
+    else if (projected && contact == Block && !redirectedOnTarget) resolve(ShotAttempt::Blocked);
+    else if (contact == None && (out || frame)) resolve(ShotAttempt::OffTarget);
+    else interrupt();
   }
 };
 }  // namespace manager

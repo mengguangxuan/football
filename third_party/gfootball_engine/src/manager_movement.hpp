@@ -20,21 +20,53 @@ struct BallSample {
   }
 };
 
+// Classify at release, before an interception can truncate the flight.
+template<class Predict>
+bool crossIntoBox(const BallSample& from, int side, Predict predict) {
+  if (!from.finalThird(side) || std::abs(from.y) < 20150) return false;
+  for (int t = 10; t <= 2000; t += 10) {
+    const auto p = predict(t);
+    if (std::abs(p.x) > 55000 || std::abs(p.y) > 36000) break;
+    if (p.box(side) && std::abs(from.y) - std::abs(p.y) >= 5000) return true;
+  }
+  return false;
+}
+
+struct PossessionPhase {
+  BallSample start, finish;
+  int fromTurnover = 0, shots = 0, goal = 0, counterAttack = 0;
+
+  void control(int side, const BallSample& at) {
+    finish = at;
+    if (fromTurnover && !start.finalThird(side) && at.finalThird(side) &&
+        at.tick - start.tick <= 800 && at.forward(side) - start.forward(side) >= 15000)
+      counterAttack = 1;
+  }
+
+  template<class State> void process(State* s) {
+    start.process(s);
+    finish.process(s);
+    for (int* n : {&fromTurnover, &shots, &goal, &counterAttack}) s->process(*n);
+    require(finish.tick >= start.tick && shots >= 0 && (!counterAttack || fromTurnover),
+            "invalid saved possession phase");
+  }
+};
+
 struct PassAttempt {
   enum Result { Completed, OpponentControl, SelfRecovery, Out, Offside, Unresolved };
   int passer, receiver, result;
   BallSample start, finish;
-  int nearby = 0;
+  int nearby = 0, cross = 0;
 
   int third(int side) const {
     return start.finalThird(side) ? 2 : 3 * start.forward(side) >= -55000 ? 1 : 0;
   }
 
   template<class State> void process(State* s) {
-    for (int* n : {&passer, &receiver, &result, &nearby}) s->process(*n);
+    for (int* n : {&passer, &receiver, &result, &nearby, &cross}) s->process(*n);
     start.process(s);
     finish.process(s);
-    require((nearby == 0 || nearby == 1) && passer >= 0 && passer < max_squad && result >= Completed && result <= Unresolved &&
+    require((cross == 0 || cross == 1) && (nearby == 0 || nearby == 1) && passer >= 0 && passer < max_squad && result >= Completed && result <= Unresolved &&
             (result == Completed ? receiver >= 0 && receiver < max_squad && receiver != passer
                                  : receiver == -1), "invalid saved pass");
   }
@@ -44,9 +76,10 @@ struct Turnover {
   enum Cause { Interception, FailedPass, Tackle, Clearance, Unknown };
   int lostBy, recoveredBy, cause;
   BallSample loss, recovery;
+  int opponentPhase = 0;
 
   template<class State> void process(State* s) {
-    for (int* n : {&lostBy, &recoveredBy, &cause}) s->process(*n);
+    for (int* n : {&lostBy, &recoveredBy, &cause, &opponentPhase}) s->process(*n);
     loss.process(s);
     recovery.process(s);
     require(lostBy >= 0 && lostBy < max_squad && recoveredBy >= 0 && recoveredBy < max_squad &&
@@ -55,6 +88,7 @@ struct Turnover {
 };
 
 struct BallMovement {
+  std::vector<PossessionPhase> phases;
   std::vector<PassAttempt> passes;
   std::vector<Turnover> turnovers;
 
@@ -67,6 +101,7 @@ struct BallMovement {
   }
 
   template<class State> void process(State* s) {
+    rows(s, phases);
     rows(s, passes);
     rows(s, turnovers);
   }

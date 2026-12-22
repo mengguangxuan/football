@@ -39,6 +39,41 @@ struct Snapshot {
   }
 };
 
+void attackRules() {
+  for (int side : {0, 1}) {
+    const int d = side == 0 ? 1 : -1;
+    const int a = Possession::id(side, 8), b = Possession::id(1 - side, 2);
+    const BallSample wide{d * 33000, d * 24000, 90, 1};
+    auto intoBox = [d](int) { return BallSample{d * 45000, d * 13000, 0, 0}; };
+    assert(crossIntoBox(wide, side, intoBox));
+    assert(!crossIntoBox(wide, 1 - side, intoBox));
+    assert(!crossIntoBox(wide, side, [wide](int) { return wide; }));
+    Possession play;
+    play.current = wide;
+    play.contact(a, "Pass", 1, DefenseTracker::Deliberate, false, true);
+    Snapshot save;
+    play.process(&save);
+    save.reading = true;
+    Possession loaded;
+    loaded.process(&save);
+    loaded.current = {0, 0, 180, 2};
+    loaded.control(b);
+    const auto& loss = loaded.movement[side];
+    assert(loss.passes[0].cross && loss.turnovers[0].opponentPhase == 0);
+    loaded.current = {-d * 20000, 0, 360, 802};
+    loaded.contact(b, "Shot", 802);
+    assert(loaded.recordShot(1 - side) == 0);
+    loaded.goal(b, 1 - side);
+    const auto& phase = loaded.movement[1 - side].phases[0];
+    assert(phase.fromTurnover && phase.counterAttack && phase.shots == 1 && phase.goal);
+    loaded.control(b);
+    assert(loaded.movement[1 - side].phases.size() == 2);
+    PossessionPhase late{{0, 0, 0, 1}, {}, 1};
+    late.control(side, {d * 20000, 0, 360, 802});
+    assert(!late.counterAttack);
+  }
+}
+
 void possessionRules() {
   const int a = Possession::id(0, 8), b = Possession::id(0, 11), c = Possession::id(1, 8);
   Possession game;
@@ -244,10 +279,12 @@ void interventionRules() {
   const int a = Possession::id(0, 8), b = Possession::id(1, 6), k = Possession::id(1, 0);
   using S = ShotTracker;
   S game;
-  game.begin(a, true, true);
+  game.begin(a, true, {40000, 0, 180, 1}, 0);
   game.intervene(b, S::Block);
   game.rebound(54.1f, 1, 1, -3, false);
   game.finish(true);
+  assert(game.attempts[0].size() == 1 && game.attempts[0][0].result == ShotAttempt::Blocked &&
+         game.attempts[0][0].start.x == 40000 && game.attempts[0][0].phase == 0);
   assert(game.players[a].insideBox == 1 && game.players[b].goalLineBlocks == 1);
   for (float x : {53.99f, 55.1f}) {
     game.begin(a, true);
@@ -523,6 +560,7 @@ int main() {
   shotRules();
   interventionRules();
   contestRules();
+  attackRules();
   possessionRules();
   contestedPass();
   interruptedControl();

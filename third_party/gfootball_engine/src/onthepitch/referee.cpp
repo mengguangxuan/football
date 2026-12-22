@@ -354,6 +354,9 @@ void Referee::BallTouched() {
           buffer.teamID = 1 - lastTouchTeamID;
           buffer.active = true;
           if (GetScenarioConfig().ManagerMode()) {
+            const auto at = match->GetBall()->GetCommittedPosition();
+            match->possession.current = manager::BallSample::capture(at.coords[0], at.coords[1],
+                match->isBallMirrored(), match->GetMatchTime_ms(), match->physicsTick);
             match->possession.offside(lastTouchTeamID);
             match->timeline.push_back({"Offside", lastTouchTeamID, ballOwner->squadIndex, -1,
                                        int(match->GetMatchTime_ms()), match->physicsTick});

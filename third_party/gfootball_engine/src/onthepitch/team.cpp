@@ -299,9 +299,13 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
       }
       match->possession.defense.aerial(actor, rival, match->physicsTick);
     }
-    bool nearby = false;
+    bool nearby = false, cross = false;
     if (!strcmp(kind, "Pass")) {
       const auto& at = match->possession.current;
+      cross = manager::crossIntoBox(at, GetID(), [this](int t) {
+        const auto pos = match->GetBall()->Predict(t);
+        return manager::BallSample::capture(pos.coords[0], pos.coords[1], match->isBallMirrored(), 0, 0);
+      });
       for (auto* opponent : match->GetTeam(1 - GetID())->GetAllPlayers()) {
         if (!opponent->IsActive()) continue;
         const auto pos = opponent->GetPitchPosition();
@@ -311,7 +315,7 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
         }
       }
     }
-    match->possession.contact(actor, kind, match->physicsTick, touch, nearby);
+    match->possession.contact(actor, kind, match->physicsTick, touch, nearby, cross);
     if (touch == Defense::Clearance || !strcmp(kind, "Pass")) match->shots.finish(false);
     else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
       using Shot = manager::ShotTracker;

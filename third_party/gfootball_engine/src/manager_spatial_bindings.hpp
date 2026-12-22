@@ -68,16 +68,18 @@ struct PassGroup {
 };
 
 static bp::dict PassContextRow(const BallMovement& movement, int side, int index = -1) {
-  PassGroup thirds[3], nearby;
+  PassGroup thirds[3], nearby, crosses;
   for (const auto& pass : movement.passes) {
     if (index >= 0 && pass.passer != index) continue;
     thirds[pass.third(side)].record(pass);
+    if (pass.cross) crosses.record(pass);
     if (pass.nearby) nearby.record(pass);
   }
   bp::dict row;
   row["defensive"] = thirds[0].row();
   row["middle"] = thirds[1].row();
   row["attacking"] = thirds[2].row();
+  row["crosses"] = crosses.row();
   row["nearby"] = nearby.row();
   return row;
 }

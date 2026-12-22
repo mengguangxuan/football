@@ -106,7 +106,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 11;
+  out["protocol"] = 12;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -220,7 +220,33 @@ static bp::dict SampleRow(const BallSample& sample) {
   return row;
 }
 
-static bp::dict MovementRow(const BallMovement& movement, int side) {
+static bp::dict MovementRow(const Possession& play, const ShotTracker& shots, int side) {
+  const auto& movement = play.movement[side];
+  const auto& opponent = play.movement[1 - side].phases;
+  static const char* const outcomes[] = {"Goal", "Held", "Parried", "Blocked", "OffTarget", "Unresolved"};
+  bp::list phases, attempts;
+  int counters = 0;
+  for (const auto& phase : movement.phases) {
+    bp::dict row;
+    row["start"] = SampleRow(phase.start);
+    row["finish"] = SampleRow(phase.finish);
+    row["fromTurnover"] = bool(phase.fromTurnover);
+    row["shots"] = phase.shots;
+    row["goal"] = bool(phase.goal);
+    row["counterAttack"] = bool(phase.counterAttack);
+    counters += phase.counterAttack;
+    phases.append(row);
+  }
+  for (const auto& shot : shots.attempts[side]) {
+    bp::dict row;
+    row["shooter"] = shot.shooter;
+    row["start"] = SampleRow(shot.start);
+    row["result"] = outcomes[shot.result];
+    row["woodwork"] = bool(shot.woodwork);
+    row["multiDefender"] = bool(shot.multiple);
+    row["phaseIndex"] = shot.phase >= 0 ? bp::object(shot.phase) : bp::object();
+    attempts.append(row);
+  }
   static const char* const results[] = {"Completed", "OpponentControl", "SelfRecovery",
                                          "Out", "Offside", "Unresolved"};
   static const char* const causes[] = {"Interception", "FailedPass", "Tackle", "Clearance", "Unknown"};
@@ -229,6 +255,7 @@ static bp::dict MovementRow(const BallMovement& movement, int side) {
   for (const auto& pass : movement.passes) {
     bp::dict row;
     row["passer"] = pass.passer;
+    row["cross"] = bool(pass.cross);
     row["nearbyOpponent"] = bool(pass.nearby);
     row["result"] = results[pass.result];
     row["start"] = SampleRow(pass.start);
@@ -258,9 +285,18 @@ static bp::dict MovementRow(const BallMovement& movement, int side) {
     row["loss"] = SampleRow(t.loss);
     row["recovery"] = SampleRow(t.recovery);
     row["highRecovery"] = t.recovery.forward(1 - side) > 0;
+    const auto& phase = opponent.at(t.opponentPhase);
+    require(phase.fromTurnover && phase.start.tick == t.recovery.tick, "invalid recovery phase");
+    row["opponentPhase"] = t.opponentPhase;
+    row["shotsAgainst"] = phase.shots;
+    row["goalAgainst"] = bool(phase.goal);
+    row["counterAttack"] = bool(phase.counterAttack);
     turnovers.append(row);
   }
   bp::dict movementRow;
+  movementRow["phases"] = phases;
+  movementRow["shotAttempts"] = attempts;
+  movementRow["counterAttacks"] = counters;
   movementRow["passes"] = passes;
   movementRow["network"] = network;
   movementRow["turnovers"] = turnovers;
@@ -303,8 +339,8 @@ static bp::dict Report(Match* m) {
   const auto& play = m->possession;
   require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
   const RefereeReport decisions(m->timeline);
-  report["schemaVersion"] = 7;
-  report["rulesVersion"] = 10;
+  report["schemaVersion"] = 8;
+  report["rulesVersion"] = 11;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {
@@ -360,7 +396,7 @@ static bp::dict Report(Match* m) {
     const auto& movement = play.movement[side];
     require(int(movement.passes.size()) == passing.attempts, "missing pass attempts");
     row["openPlayTurnovers"] = int(movement.turnovers.size());
-    row["movement"] = MovementRow(movement, side);
+    row["movement"] = MovementRow(play, m->shots, side);
     row["passContext"] = PassContextRow(movement, side);
     row["shape"] = Halves(ShapeRow(m->spatial[0].teams[side]), ShapeRow(m->spatial[1].teams[side]));
     row["ownGoalsFor"] = totals.ownGoalsFor;
@@ -375,7 +411,8 @@ static bp::dict Report(Match* m) {
     coverage[metric] = "complete";
   coverage["goals"] = "complete";
   coverage["shots"] = "complete";
-  for (const char* metric : {"aerialDuels", "takeOns", "multiDefender", "goalLineBlocks", "shotsOnTarget", "woodwork", "blocks", "saves",
+  coverage["shotLocations"] = "complete";
+  for (const char* metric : {"crosses", "possessionPhases", "counterAttacks", "turnoverConsequences", "aerialDuels", "takeOns", "multiDefender", "goalLineBlocks", "shotsOnTarget", "woodwork", "blocks", "saves",
                              "tackles", "interceptions", "clearances", "duels"})
     coverage[metric] = "partial";
   report["contestedMs"] = play.contested * 10;

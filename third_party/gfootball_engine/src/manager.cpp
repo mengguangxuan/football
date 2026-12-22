@@ -243,6 +243,9 @@ void GameEnv::ManagerTick() {
       const auto& b = m->GetReferee()->GetBuffer();
       const bool out = b.active && (b.desiredSetPiece == e_GameMode_ThrowIn ||
           b.desiredSetPiece == e_GameMode_Corner || b.desiredSetPiece == e_GameMode_GoalKick);
+      const auto at = m->GetBall()->GetCommittedPosition();
+      m->possession.current = manager::BallSample::capture(at.coords[0], at.coords[1],
+          m->isBallMirrored(), m->GetMatchTime_ms(), m->physicsTick);
       m->possession.end(out);
       if (out) m->shots.finish(true);
       else m->shots.interrupt();
@@ -310,7 +313,7 @@ void Match::RecordShot(Player* actor) {
     shots.begin(manager::Possession::id(side, actor->squadIndex),
                 manager::clearTarget([this](int t) { return GetBall()->Predict(t); },
                                      ballPredictionSize_ms, direction, pitchHalfW, lineHalfW),
-                at.box(side));
+                at, possession.recordShot(side));
   }
 }
 
@@ -320,7 +323,10 @@ void Match::RecordGoal(bool own) {
     const int scorer = !own && lastGoalScorer ?
         manager::Possession::id(lastGoalTeam->GetID(), lastGoalScorer->squadIndex) : -1;
     shots.goal(scorer);
-    possession.goal(scorer);
+    const auto at = GetBall()->GetCommittedPosition();
+    possession.current = manager::BallSample::capture(at.coords[0], at.coords[1],
+        isBallMirrored(), GetMatchTime_ms(), physicsTick);
+    possession.goal(scorer, lastGoalTeam->GetID());
   }
 }
 
