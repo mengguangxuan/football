@@ -84,9 +84,12 @@ class GameEnv_Python : public GameEnv {
   bp::dict resume_manager(int window, bp::list changes) {
     ContextHolder c(this);
     Match* m = GetGameTask()->GetMatch();
+    const int confirmed = m->GetMatchTime_ms();
     manager::Resume(m, window, changes);
     ManagerTick();
-    return manager::Status(m);
+    auto result = manager::Status(m);
+    result["confirmedMs"] = confirmed;
+    return result;
   }
 
   bp::dict manager_report() {

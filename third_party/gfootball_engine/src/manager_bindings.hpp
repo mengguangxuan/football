@@ -1,6 +1,7 @@
 // Included only by ai.cpp. Keep Boost.Python out of the simulation.
 #pragma once
 #include "manager_change.hpp"
+#include "onthepitch/teamAIcontroller.hpp"
 
 namespace manager {
 #define ABILITY(key) {#key, key}
@@ -32,8 +33,20 @@ static int integer(bp::object value) {
   return bp::extract<int>(value);
 }
 
+static void ReadTactics(bp::dict tactics, float& width, float& depth) {
+  require(bp::len(tactics) == 2 && tactics.has_key("defenseWidth") &&
+          tactics.has_key("offenseDepth"), "expected width and depth");
+  const double w = number(tactics["defenseWidth"]), d = number(tactics["offenseDepth"]);
+  require(w >= 0 && w <= 1 && d >= 0 && d <= 1, "tactic out of range");
+  width = w;
+  depth = d;
+}
+
 static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
-                      std::string key, bool collect) {
+                      std::string key, bool collect, bp::dict home, bp::dict away) {
+  float width[2], depth[2];
+  ReadTactics(home, width[0], depth[0]);
+  ReadTactics(away, width[1], depth[1]);
   require(!key.empty() && key.size() <= 256, "missing roster identity");
   require(cfg.left_team.size() == slots && cfg.right_team.size() == slots,
           "manager mode requires eleven positions");
@@ -56,7 +69,11 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
       parsed[side].push_back(std::move(values));
     }
   }
-  for (int side : {0, 1}) cfg.squads[side].swap(parsed[side]);
+  for (int side : {0, 1}) {
+    cfg.squads[side].swap(parsed[side]);
+    cfg.defenseWidth[side] = width[side];
+    cfg.offenseDepth[side] = depth[side];
+  }
   cfg.rosterKey = key;
   cfg.collectStats = collect;
 }
@@ -75,6 +92,7 @@ static const char* Phase(e_MatchPhase phase) {
 static bp::dict Status(Match* m, bool diagnostic = false) {
   bp::dict out;
   auto phase = m->GetMatchPhase();
+  out["protocol"] = 2;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -92,6 +110,11 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     bp::list lineup, people;
     for (auto* p : team->GetAllPlayers())
       lineup.append(p->IsActive() ? p->squadIndex : -1);
+    const auto& user = team->GetTeamData()->GetTactics().userProperties;
+    bp::dict tactics;
+    tactics["defenseWidth"] = user.GetReal("position_defense_width_factor");
+    tactics["offenseDepth"] = user.GetReal("position_offense_depth_factor");
+    row["tactics"] = tactics;
     row["slots"] = lineup;
     row["used"] = team->usedSubs;
     row["ownGoalsFor"] = m->totals[side].ownGoalsFor;
@@ -121,6 +144,11 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
         person["cachedVelocity"] = p->GetPlayerData()->get_physical_velocity();
         person["stableId"] = p->GetStableID();
         person["active"] = p->IsActive();
+        if (p->IsActive() && m->IsInPlay() && !m->IsInSetPiece() &&
+            p->GetFormationEntry().role != e_PlayerRole_GK) {
+          const auto target = team->GetController()->GetAdaptedFormationPosition(p, false);
+          person["target"] = bp::make_tuple(target.coords[0], target.coords[1]);
+        }
       }
       people.append(person);
     }
@@ -223,11 +251,7 @@ static void Resume(Match* m, int window, bp::list requests) {
     }
     if (req.has_key("tactics")) {
       bp::dict tactics = bp::extract<bp::dict>(req["tactics"]);
-      require(bp::len(tactics) == 2, "unsupported tactic");
-      c.width = number(tactics["defenseWidth"]);
-      c.depth = number(tactics["offenseDepth"]);
-      require(c.width >= 0 && c.width <= 1 && c.depth >= 0 && c.depth <= 1,
-              "tactic out of range");
+      ReadTactics(tactics, c.width, c.depth);
     }
     int keepers = 0;
     for (int i = 0; i < slots; ++i) {

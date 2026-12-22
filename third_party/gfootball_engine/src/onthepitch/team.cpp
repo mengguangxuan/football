@@ -36,6 +36,11 @@ Team::Team(int id, Match *match, TeamData *teamData, float aiDifficulty)
   teamNode->SetLocalMode(e_LocalMode_Absolute);
   match->GetDynamicNode()->AddNode(teamNode);
 
+  if (GetScenarioConfig().ManagerMode()) {
+    const auto& cfg = GetScenarioConfig();
+    ApplyTactics(cfg.defenseWidth[id], cfg.offenseDepth[id], false);
+  }
+
   teamController = new TeamAIController(this);
 
   timeNeededToGetToBall_ms = 100;

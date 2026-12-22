@@ -48,7 +48,7 @@ class Team {
     void ApplyLineup(const manager::Lineup& next, int count, bool interval);
     void ProcessLineup(EnvState* state);
     void RefreshSelection();
-    void ApplyTactics(float width, float depth);
+    void ApplyTactics(float width, float depth, bool refresh = true);
 
     void InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,
                      std::map<Vector3, Vector3> &colorCoords);
