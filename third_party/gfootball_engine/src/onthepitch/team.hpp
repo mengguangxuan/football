@@ -100,7 +100,8 @@ class Team {
     void SetFadingTeamPossessionAmount(float value);
 
     void SetLastTouchPlayer(
-        Player *player, e_TouchType touchType = e_TouchType_Intentional_Kicked);
+        Player *player, e_TouchType touchType = e_TouchType_Intentional_Kicked,
+        const char *kind = "Touch", Player *target = nullptr);
     Player *GetLastTouchPlayer() const { return lastTouchPlayer; }
     float GetLastTouchBias(int decay_ms, unsigned long time_ms = 0) { DO_VALIDATION;
       return lastTouchPlayer

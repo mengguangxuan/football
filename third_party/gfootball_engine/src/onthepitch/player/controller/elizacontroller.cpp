@@ -146,6 +146,7 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
       DO_VALIDATION;
 
       actionCommand.desiredFunctionType = e_FunctionType_Shot;
+      actionCommand.modifier |= e_PlayerCommandModifier_RecordShot;
       actionCommand.useDesiredMovement = false;
       actionCommand.useDesiredLookAt = false;
       actionCommand.touchInfo.desiredDirection =
@@ -1014,6 +1015,7 @@ void ElizaController::GetOnTheBallCommands(
       DO_VALIDATION;
       PlayerCommand command;
       command.desiredFunctionType = e_FunctionType_Shot;
+      command.modifier |= e_PlayerCommandModifier_RecordShot;
       command.useDesiredMovement = false;
       command.useDesiredLookAt = false;
       command.desiredVelocityFloat = rawInputVelocityFloat; // this is so we can use sprint/dribble buttons as shot modifiers

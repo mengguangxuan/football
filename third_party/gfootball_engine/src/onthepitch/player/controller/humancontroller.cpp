@@ -218,6 +218,7 @@ void HumanController::RequestCommand(PlayerCommandQueue &commandQueue) {
 
         PlayerCommand command;
         command.desiredFunctionType = e_FunctionType_Shot;
+        command.modifier |= e_PlayerCommandModifier_RecordShot;
         command.useDesiredMovement = false;
         command.useDesiredLookAt = false;
         command.desiredVelocityFloat = inputVelocityFloat; // this is so we can use sprint/dribble buttons as shot modifiers

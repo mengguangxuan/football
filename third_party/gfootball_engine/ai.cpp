@@ -14,6 +14,7 @@
 #undef NDEBUG
 
 #include "src/game_env.hpp"
+#include "src/gametask.hpp"
 #include <Python.h>
 
 #ifdef WIN32
@@ -56,6 +57,16 @@ class GameEnv_Python : public GameEnv {
     Py_UNBLOCK_THREADS;
     step();
     Py_BLOCK_THREADS;
+  }
+
+  bp::list take_facts_python() {
+    ContextHolder c(this);
+    bp::list result;
+    for (const auto &f : GetGameTask()->GetMatch()->TakeFacts()) {
+      result.append(bp::make_tuple(f.kind, f.side, f.slot, f.other,
+          f.touch, f.point.env_coord(0), f.point.env_coord(1)));
+    }
+    return result;
   }
 
   void render_python(bool swap_buffer) {
@@ -139,6 +150,7 @@ BOOST_PYTHON_MODULE(_gameplayfootball) {
       .def("perform_action", &GameEnv_Python::action)
       .def("sticky_action_state", &GameEnv_Python::sticky_action_state)
       .def("step", &GameEnv_Python::step_python)
+      .def("take_facts", &GameEnv_Python::take_facts_python)
       .def("get_state", &GameEnv_Python::get_state_python)
       .def("set_state", &GameEnv_Python::set_state_python)
       .def("reset", &GameEnv_Python::reset_python)

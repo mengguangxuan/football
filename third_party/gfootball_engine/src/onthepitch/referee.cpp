@@ -395,6 +395,7 @@ void Referee::TripNotice(Player *tripee, Player *tripper, int tackleType) {
       foul.foulVictim = tripee;
       foul.foulTime = match->GetActualTime_ms();
       foul.foulPosition = tripee->GetPitchPosition();
+      match->RecordFact("FoulCandidate", tripper, tripee, e_TouchType_None, &foul.foulPosition);
       foul.hasBeenProcessed = false;
     }
 
@@ -432,6 +433,7 @@ void Referee::TripNotice(Player *tripee, Player *tripper, int tackleType) {
         foul.foulVictim = tripee;
         foul.foulTime = match->GetActualTime_ms();
         foul.foulPosition = tripee->GetPitchPosition();
+        match->RecordFact("FoulCandidate", tripper, tripee, e_TouchType_None, &foul.foulPosition);
         foul.hasBeenProcessed = false;
         if (severity > 1.4) foul.foulType = 2;
         if (severity > 2.0) {
@@ -481,6 +483,8 @@ bool Referee::CheckFoul() {
         if (match->GetActualTime_ms() - 3000 > foul.foulTime) {
           DO_VALIDATION;
           // cancel foul, advantage took long enough
+          if (foul.foulType != 0 && !foul.hasBeenProcessed)
+            match->RecordFact("AdvantagePlayed", foul.foulVictim);
 
           foul.foulPlayer = 0;
           foul.foulType = 0;
@@ -537,15 +541,19 @@ bool Referee::CheckFoul() {
     }
     buffer.teamID = foul.foulVictim->GetTeam()->GetID();
     buffer.active = true;
+    match->RecordFact("Foul", foul.foulPlayer, foul.foulVictim,
+                      e_TouchType_None, &foul.foulPosition);
     std::string spamMessage = "foul!";
     if (foul.foulType == 2) {
       DO_VALIDATION;
       spamMessage.append(" yellow card");
+      match->RecordFact("Yellow", foul.foulPlayer);
       foul.foulPlayer->GiveYellowCard(match->GetActualTime_ms() + 6000); // need to find out proper moment
     }
     if (foul.foulType == 3) {
       DO_VALIDATION;
       spamMessage.append(" red card!!!");
+      match->RecordFact("Red", foul.foulPlayer);
       foul.foulPlayer->GiveRedCard(match->GetActualTime_ms() + 6000); // need to find out proper moment
     }
     match->SpamMessage(spamMessage);

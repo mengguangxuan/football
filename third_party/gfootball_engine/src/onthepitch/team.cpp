@@ -257,7 +257,9 @@ void Team::SetFadingTeamPossessionAmount(float value) {
   fadingTeamPossessionAmount = clamp(value, 0.5, 1.5);
 }
 
-void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType) {
+void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
+                              const char *kind, Player *target) {
+  if (kind) match->RecordFact(kind, player, target, touchType);
   DO_VALIDATION;
   lastTouchPlayer = player;
   player->SetLastTouchTime_ms(match->GetActualTime_ms());

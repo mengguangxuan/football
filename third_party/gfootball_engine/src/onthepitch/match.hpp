@@ -43,6 +43,12 @@
 
 #include <fstream>
 #include <iostream>
+struct RecordedFact {
+  const char *kind;
+  int side, slot, other;
+  const char *touch;
+  Position point;
+};
 
 struct PlayerBounce {
   Player *opp;
@@ -127,6 +133,9 @@ class Match {
     boost::intrusive_ptr<Camera> GetCamera() { DO_VALIDATION; return camera; }
     void GetTeamState(SharedInfo *state, std::map<AIControlledKeyboard*, int>& controller_mapping, int team_id);
     void GetState(SharedInfo* state);
+    void RecordFact(const char *kind, Player *actor, Player *other = nullptr,
+                    e_TouchType touch = e_TouchType_None, const Vector3 *location = nullptr);
+    std::vector<RecordedFact> TakeFacts();
     void ProcessState(EnvState* state);
     bool Process();
     void UpdateCamera();
@@ -221,6 +230,8 @@ class Match {
     float cameraNearCap = 0.0f;
     float cameraFarCap = 0.0f;
 
+    // Observations already consumed by Python do not belong in the saved state.
+    std::vector<RecordedFact> facts;
     unsigned int lastBodyBallCollisionTime_ms = 0;
 
     std::deque<Vector3> camPos;

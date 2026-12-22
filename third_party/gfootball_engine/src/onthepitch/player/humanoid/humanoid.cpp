@@ -506,7 +506,8 @@ void Humanoid::Process() {
         radian yRot = touchVec.GetNormalized(0).coords[0] * (clamp(touchVec.GetLength(), 0.0, 15.0) * forwardness);
         match->GetBall()->SetRotation(xRot, yRot, zcurve, 0.9f * (1.0f - bumpyRideBias));
 
-        team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));
+        team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
+            "Pass", targetPlayer && targetPlayer->GetTeam() == team ? targetPlayer : nullptr);
       }
 
       else if (currentAnim.functionType == e_FunctionType_Shot) {
@@ -538,7 +539,8 @@ void Humanoid::Process() {
 
         match->GetBall()->Touch(touchVec);
         match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
-        team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));
+        team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
+            (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) ? "Shot" : "Touch");
       }
 
       else if (currentAnim.functionType == e_FunctionType_Interfere) {
@@ -637,7 +639,8 @@ void Humanoid::Process() {
       match->GetBall()->Touch(Vector3(0));
       match->GetBall()->SetRotation(0, 0, 0, 1.0);
       match->GetBall()->SetPosition(bodyPart->GetDerivedPosition() + bodyPart->GetDerivedRotation() * Vector3(0, 0, -0.36f));
-      team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Intentional_Nonkicked);
+      // Maintaining a held ball updates ownership every tick without a new contact.
+      team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Intentional_Nonkicked, nullptr);
     } else {
       // no longer retaining
       match->SetBallRetainer(0);

@@ -842,6 +842,38 @@ void Match::GetState(SharedInfo *state) {
   GetTeamState(state, controller_mapping, second_team);
 }
 
+static int ObservationSlot(Player *player) {
+  if (!player) return -1;
+  int slot = 0;
+  for (auto teammate : player->GetTeam()->GetAllPlayers()) {
+    if (!teammate->CastHumanoid()) continue;
+    if (teammate == player) return slot;
+    ++slot;
+  }
+  return -1;
+}
+
+void Match::RecordFact(const char *kind, Player *actor, Player *other,
+                       e_TouchType touch, const Vector3 *location) {
+  if (!actor) return;
+  // Referee positions already use the pitch frame. Ball coordinates can
+  // be mirrored while the engine processes one team.
+  Vector3 point = location ? *location : ball->Predict(0);
+  if (!location && ball_mirrored) point.Mirror();
+  const char *contact = "Unknown";
+  if (touch == e_TouchType_Intentional_Kicked) contact = "IntentionalKick";
+  if (touch == e_TouchType_Intentional_Nonkicked) contact = "IntentionalNonKick";
+  if (touch == e_TouchType_Accidental) contact = "Accidental";
+  facts.push_back({kind, actor->GetTeam()->GetID(), ObservationSlot(actor),
+      ObservationSlot(other), contact, Position(point.coords[0], point.coords[1])});
+}
+
+std::vector<RecordedFact> Match::TakeFacts() {
+  std::vector<RecordedFact> result;
+  result.swap(facts);
+  return result;
+}
+
 // THE SPICE
 
 bool Match::Process() {
@@ -977,6 +1009,7 @@ bool Match::Process() {
           SpamMessage("It's an OWN GOAL! oh noes!", 4000);
         }
       }
+      RecordFact(ownGoal ? "OwnGoal" : "Goal", lastGoalScorer);
     }
   }
   // average possession side
