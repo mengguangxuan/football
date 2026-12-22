@@ -205,12 +205,17 @@ void GameEnv::ManagerTick() {
           b.desiredSetPiece == e_GameMode_Corner || b.desiredSetPiece == e_GameMode_GoalKick);
       m->possession.end(out);
     } else if (!m->IsInSetPiece()) {
+      // Player::HasUniquePossession can still reflect the opponent's
+      // previous tick. Both team aggregates are current at this point.
+      const bool disputed = m->GetTeam(0)->HasPossession() && m->GetTeam(1)->HasPossession();
       auto* p = m->GetBallRetainer();
+      const bool retained = p != nullptr;
       if (!p && m->GetLastTouchTeamID() >= 0) {
         auto* last = m->GetLastTouchPlayer();
         if (last && last->IsActive() && last->HasPossession()) p = last;
       }
-      m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1);
+      m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1,
+                         disputed, retained);
     }
   }
   if (++m->frameTicks == GetGameConfig().physics_steps_per_frame) {

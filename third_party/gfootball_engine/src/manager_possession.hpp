@@ -35,20 +35,27 @@ struct Possession {
   std::array<Passing, 2 * max_squad> players{};
   std::array<int, 2> controlled{}, losses{};
   int live = 0, contested = 0, loose = 0, releaseTick = -1;
+  int lastExclusive = -1;
   int owner = -1, passer = -1, provider = -1, receiver = -1, shooter = -1, assist = -1;
 
   template<class State> void process(State* s) {
     for (auto& p : players) p.process(s);
     for (int* n : {&controlled[0], &controlled[1], &losses[0], &losses[1],
                    &live, &contested, &loose, &releaseTick, &owner, &passer, &provider,
-                   &receiver, &shooter, &assist}) s->process(*n);
-    for (int actor : {passer, provider, receiver, shooter, assist})
+                   &receiver, &shooter, &assist, &lastExclusive}) s->process(*n);
+    for (int actor : {passer, provider, receiver, shooter, assist, lastExclusive})
       require(actor >= -1 && actor < 2 * max_squad, "invalid saved possession actor");
     require(owner >= -1 && owner < 2, "invalid saved possession team");
   }
 
   void control(int actor) {
     int side = team(actor);
+    // Credit the first exclusive sample once the same player confirms it.
+    if (lastExclusive == actor && loose > 0) {
+      --loose;
+      ++controlled[side];
+    }
+    lastExclusive = -1;
     if (owner == side) controlled[side] += loose;
     else {
       contested += loose;
@@ -71,9 +78,10 @@ struct Possession {
   // Called after the referee has processed the contact, including offside.
   void contact(int actor, const char* kind, int tick) {
     auto& p = players[actor];
-    if (p.lastTouchTick == tick) return;
-    p.lastTouchTick = tick;
-    ++p.touches;
+    if (p.lastTouchTick != tick) {
+      p.lastTouchTick = tick;
+      ++p.touches;
+    } else if (releaseTick == tick && (passer == actor || shooter == actor)) return;
     if (!std::strcmp(kind, "Pass")) {
       control(actor);
       ++p.attempts;
@@ -92,16 +100,30 @@ struct Possession {
     }
   }
 
-  // One 10 ms open-play physics interval. Stale possession after a kick
-  // cannot complete a pass or cancel the shot that just left the foot.
-  void step(int actor) {
+  // Sample both teams after their updates. An AI proximity flag can
+  // overlap an opponent's or flicker for one tick after a deflection.
+  void step(int actor, bool disputed = false, bool retained = false) {
     ++live;
-    if (actor < 0 || ((actor == passer || actor == shooter) && players[actor].lastTouchTick <= releaseTick)) {
+    if (retained) {
+      require(actor >= 0, "missing ball retainer");
+      control(actor);
+      ++controlled[team(actor)];
+    } else if (disputed) {
+      contested += loose + 1;
+      loose = 0;
+      lastExclusive = -1;
+    } else if (actor < 0 ||
+               ((actor == passer || actor == shooter) && players[actor].lastTouchTick <= releaseTick)) {
+      lastExclusive = -1;
       ++loose;
-      return;
+    } else if (actor != lastExclusive) {
+      lastExclusive = actor;
+      ++loose;
+    } else {
+      control(actor);
+      ++controlled[team(actor)];
+      lastExclusive = actor;
     }
-    control(actor);
-    ++controlled[team(actor)];
   }
 
   void goal(int scorer) {
@@ -122,7 +144,7 @@ struct Possession {
     }
     contested += loose;
     loose = 0;
-    owner = passer = provider = receiver = shooter = assist = -1;
+    lastExclusive = owner = passer = provider = receiver = shooter = assist = -1;
   }
 };
 }  // namespace manager

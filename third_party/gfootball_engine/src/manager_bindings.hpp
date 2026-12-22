@@ -94,11 +94,14 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
   auto phase = m->GetMatchPhase();
   if (diagnostic) {
     out["pendingAdvantage"] = m->GetReferee()->PendingAdvantage();
+    out["lastExclusive"] = m->possession.lastExclusive;
+    out["disputed"] = m->GetTeam(0)->HasPossession() && m->GetTeam(1)->HasPossession();
+    out["retained"] = m->GetBallRetainer() != nullptr;
     out["pendingPasser"] = m->possession.passer;
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 4;
+  out["protocol"] = 5;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -203,7 +206,7 @@ static bp::dict Report(Match* m) {
   require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
   const RefereeReport decisions(m->timeline);
   report["schemaVersion"] = 2;
-  report["rulesVersion"] = 3;
+  report["rulesVersion"] = 4;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {

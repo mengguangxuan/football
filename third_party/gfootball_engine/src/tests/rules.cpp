@@ -63,6 +63,7 @@ void possessionRules() {
   }
   game.contact(a, "Pass", 4);
   game.step(c);
+  game.step(c);
   assert(game.players[a].failed == 1 && game.losses[0] == 1);
   game.contact(c, "Pass", 5);
   game.step(-1);
@@ -73,7 +74,9 @@ void possessionRules() {
   assert(game.players[b].failed == 1);
   game.contact(a, "Pass", 7);
   game.step(b);
+  game.step(b);
   game.contact(b, "Shot", 8);
+  game.step(c);
   game.step(c);
   game.contact(b, "Shot", 9);
   game.goal(b);
@@ -82,6 +85,7 @@ void possessionRules() {
   game.contact(a, "Pass", 10);
   game.step(a);
   game.contact(a, "Touch", 11);
+  game.step(a);
   game.step(a);
   assert(game.players[a].failed == 2);
   game.contact(a, "Pass", 12);
@@ -99,13 +103,80 @@ void possessionRules() {
   assert(game.players[c].unresolved == 2 && game.players[c].failed == 0);
   game.contact(a, "Pass", 17);
   game.contact(c, "Touch", 18);
+  game.step(c);
   game.step(c);  // intercepted after the deflection
   assert(game.players[a].failed == 4 && game.losses[0] == 2);
   assert(game.live == game.controlled[0] + game.controlled[1] + game.contested);
 }
 
+void contestedPass() {
+  const int a = Possession::id(0, 8), b = Possession::id(0, 11), c = Possession::id(1, 8);
+  Possession play;
+  play.contact(a, "Pass", 1);
+  play.step(a);
+  play.contact(c, "Touch", 2);
+  play.step(c);  // brief deflection
+  play.contact(b, "Touch", 3);
+  play.step(b, true);
+  play.step(c, true);
+  assert(play.contested == 4 && play.passer == a && play.losses[0] == 0);
+  play.step(b);
+  Snapshot saved;
+  play.process(&saved);
+  Possession restored;
+  saved.reading = true;
+  restored.process(&saved);
+  assert(saved.pos == saved.data.size() && restored.lastExclusive == b);
+  for (auto* p : {&play, &restored}) {
+    p->step(b);
+    assert(p->controlled[0] == 2 && p->players[a].completed == 1);
+    p->contact(b, "Touch", 7);
+    p->contact(b, "Shot", 7);
+    p->step(c, true, true);  // keeper secures a contested shot
+    assert(p->players[a].keyPasses == 1 && p->players[b].touches == 2);
+    assert(p->controlled[1] == 1 && p->losses[0] == 0);
+    p->contact(c, "Pass", 8);
+    p->step(b);
+    p->step(a);  // different teammate, still no confirmed receiver
+    assert(p->passer == c);
+    p->step(a);
+    p->step(a);
+    assert(p->players[c].failed == 1 && p->losses[1] == 1);
+    p->end(false);
+    assert(p->live == p->controlled[0] + p->controlled[1] + p->contested);
+  }
+}
+
+void interruptedControl() {
+  const int passer = Possession::id(0, 1), teammate = Possession::id(0, 2);
+  const int opponent = Possession::id(1, 2);
+  Possession play;
+  play.contact(passer, "Pass", 1);
+  play.contact(passer, "Pass", 1);
+  play.step(opponent);
+  play.step(-1);
+  play.step(opponent);
+  play.step(opponent, true);
+  play.step(opponent);
+  assert(play.players[passer].attempts == 1 && play.losses[0] == 0);
+  play.contact(teammate, "Pass", 6);  // first-time pass beats a deflection
+  assert(play.players[passer].completed == 1 && play.passer == teammate);
+  play.step(opponent, false, true);  // clean catch, no second sample needed
+  assert(play.players[teammate].failed == 1 && play.losses[0] == 1);
+  play.contact(opponent, "Pass", 7);
+  play.step(teammate);
+  play.end(false);
+  assert(play.players[opponent].unresolved == 1 && play.lastExclusive == -1);
+  play.step(teammate);
+  assert(play.owner == -1);
+  play.end(false);
+  assert(play.live == play.controlled[0] + play.controlled[1] + play.contested);
+}
+
 int main() {
   possessionRules();
+  contestedPass();
+  interruptedControl();
   refereeReport();
   assert(attribute(0.01) == 0.01f && attribute(1) == 1);
   for (double x : {0., 1.01, std::numeric_limits<double>::quiet_NaN()})
