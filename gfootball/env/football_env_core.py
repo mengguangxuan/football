@@ -115,6 +115,9 @@ class FootballEnvCore(object):
     self._step_count = 0
     self._trace = trace
     self._reset(self._env.game_config.render, inc=inc)
+    if getattr(self._env.config, 'manager_mode', False):
+      self._retrieve_observation()
+      return True
     while not self._retrieve_observation():
       self._env.step()
     return True
@@ -396,7 +399,8 @@ class FootballEnvCore(object):
             self._env.state == GameState.game_done), (
                 'reset() must be called before set_state()')
     res = self._env.set_state(state)
-    assert self._retrieve_observation()
+    visible = self._retrieve_observation()
+    assert visible or getattr(self._env.config, 'manager_mode', False)
     from_picle = six.moves.cPickle.loads(res)
     self._state = from_picle['FootballEnvCore']
     if self._trace is None:

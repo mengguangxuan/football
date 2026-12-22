@@ -417,6 +417,11 @@ void Player::Hide2D() {
 }
 
 void Player::SendOff() {
+  if (GetScenarioConfig().ManagerMode()) {
+    if (appearance.dismissed) return;
+    appearance.left = match->GetMatchTime_ms();
+    appearance.dismissed = true;
+  }
   DO_VALIDATION;
   float x = boostrandom(0, 3);
   std::string message;

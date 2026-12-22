@@ -541,6 +541,8 @@ void Humanoid::Process() {
         match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
             (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) ? "Shot" : "Touch");
+        if (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot)
+          match->RecordShot(CastPlayer());
       }
 
       else if (currentAnim.functionType == e_FunctionType_Interfere) {

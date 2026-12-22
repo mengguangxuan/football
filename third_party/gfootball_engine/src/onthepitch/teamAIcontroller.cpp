@@ -1105,7 +1105,7 @@ void TeamAIController::PrepareSetPiece(e_GameMode setPiece, Team *other_team,
                 DO_VALIDATION;
                 auto formation_players = team->GetAllPlayers();
                 auto players_to_position = team->GetAllPlayers();
-                if (match->GetMatchTime_ms() > 0 &&
+                if (!GetScenarioConfig().ManagerMode() && match->GetMatchTime_ms() > 0 &&
                     other_team->GetAllPlayers().size() ==
                         team->GetAllPlayers().size() &&
                     (GetScenarioConfig().LeftTeamOwnsBall() ^
@@ -1123,6 +1123,17 @@ void TeamAIController::PrepareSetPiece(e_GameMode setPiece, Team *other_team,
                             .start_position *
                         Vector3(-team->GetDynamicSide() * pitchHalfW,
                                 -team->GetDynamicSide() * pitchHalfH, 0);
+                    if (GetScenarioConfig().ManagerMode()) {
+                      // Keep each side's own formation. One outfield player
+                      // takes kick-off. The defending side clears the circle.
+                      bool kicking = team->GetID() == kickoffTakerTeamId;
+                      float side = team->GetDynamicSide();
+                      basePos.coords[0] = side * std::max(1.0f, side * basePos.coords[0]);
+                      if (!kicking && basePos.GetLength() < 9.2f)
+                        basePos.coords[0] = side * 9.2f;
+                      if (kicking && !players.empty() && players_to_position[x] == players.back())
+                        basePos = Vector3(side * 0.25f, 0, 0);
+                    }
                     players_to_position[x]->ResetPosition(
                         basePos, match->GetBall()->Predict(0).Get2D());
                   }
@@ -1282,6 +1293,10 @@ void TeamAIController::UpdateTactics() {
 void TeamAIController::Reset() {
   DO_VALIDATION;
   taker = 0;
+  if (GetScenarioConfig().ManagerMode()) {
+    forwardSupportPlayer = nullptr;
+    tacticalOpponentInfo.clear();
+  }
 
   setPieceType = e_GameMode_Normal;
 

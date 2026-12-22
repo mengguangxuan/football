@@ -62,6 +62,10 @@ class Referee {
     virtual ~Referee();
 
     void Process();
+    bool ReadyToPrepare() const;
+    void ScheduleInterval();
+    void FinishMatch();
+    bool prepared = false;
 
     void PrepareSetPiece(e_GameMode setPiece);
 

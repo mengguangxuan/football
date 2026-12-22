@@ -30,6 +30,8 @@ using namespace boost::python;
 using namespace boost::interprocess;
 using std::string;
 
+#include "src/manager_bindings.hpp"
+
 class GameEnv_Python : public GameEnv {
  public:
   PyObject* get_frame_python() {
@@ -52,11 +54,56 @@ class GameEnv_Python : public GameEnv {
   }
 
   void step_python() {
+    manager::require(!scenario_config.ManagerMode(), "use advance_manager");
     ContextHolder c(this);
     PyThreadState* _save = NULL;
     Py_UNBLOCK_THREADS;
     step();
     Py_BLOCK_THREADS;
+  }
+
+  bp::dict manager_status(bool diagnostic) {
+    ContextHolder c(this);
+    manager::require(scenario_config.ManagerMode(), "not a manager match");
+    return manager::Status(GetGameTask()->GetMatch(), diagnostic);
+  }
+
+  bp::dict advance_manager(int target, bool stop) {
+    ContextHolder c(this);
+    PyThreadState* saved = PyEval_SaveThread();
+    try {
+      AdvanceManager(target, stop);
+    } catch (...) {
+      PyEval_RestoreThread(saved);
+      throw;
+    }
+    PyEval_RestoreThread(saved);
+    return manager::Status(GetGameTask()->GetMatch());
+  }
+
+  bp::dict resume_manager(int window, bp::list changes) {
+    ContextHolder c(this);
+    Match* m = GetGameTask()->GetMatch();
+    manager::Resume(m, window, changes);
+    ManagerTick();
+    return manager::Status(m);
+  }
+
+  bp::dict manager_report() {
+    ContextHolder c(this);
+    return manager::Report(GetGameTask()->GetMatch());
+  }
+
+  bp::list take_manager_events() {
+    ContextHolder c(this);
+    bp::list result;
+    auto* m = GetGameTask()->GetMatch();
+    while (m->delivered < int(m->timeline.size())) {
+      const auto& f = m->timeline[m->delivered];
+      result.append(manager::EventTuple(f, m->delivered));
+      ++m->delivered;
+    }
+    return result;
   }
 
   bp::list take_facts_python() {
@@ -79,6 +126,12 @@ class GameEnv_Python : public GameEnv {
 
   void reset_python(ScenarioConfig& game_config, bool init_animation) {
     ContextHolder c(this);
+    if (game_config.ManagerMode()) {
+      manager::require(!game_config.real_time && !game_config.left_agents &&
+          !game_config.right_agents && game_config.left_team.size() == 11 &&
+          game_config.right_team.size() == 11 && game_config.second_half == 1500 &&
+          game_config.game_duration == 3000, "invalid manager configuration");
+    }
     context->step = -1;
     PyThreadState* _save = NULL;
     Py_UNBLOCK_THREADS;
@@ -150,6 +203,11 @@ BOOST_PYTHON_MODULE(_gameplayfootball) {
       .def("perform_action", &GameEnv_Python::action)
       .def("sticky_action_state", &GameEnv_Python::sticky_action_state)
       .def("step", &GameEnv_Python::step_python)
+      .def("manager_status", &GameEnv_Python::manager_status)
+      .def("advance_manager", &GameEnv_Python::advance_manager)
+      .def("resume_manager", &GameEnv_Python::resume_manager)
+      .def("manager_report", &GameEnv_Python::manager_report)
+      .def("take_manager_events", &GameEnv_Python::take_manager_events)
       .def("take_facts", &GameEnv_Python::take_facts_python)
       .def("get_state", &GameEnv_Python::get_state_python)
       .def("set_state", &GameEnv_Python::set_state_python)
@@ -181,6 +239,8 @@ BOOST_PYTHON_MODULE(_gameplayfootball) {
       "ScenarioConfig", no_init)
       .def("make", &ScenarioConfig::make)
       .staticmethod("make")
+      .def("set_squads", &manager::SetSquads)
+      .add_property("manager_mode", &ScenarioConfig::ManagerMode)
       .def_readwrite("ball_position", &ScenarioConfig::ball_position)
       .def_readwrite("left_team", &ScenarioConfig::left_team)
       .def_readwrite("right_team", &ScenarioConfig::right_team)

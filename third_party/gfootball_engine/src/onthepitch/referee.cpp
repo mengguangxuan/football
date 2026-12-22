@@ -97,7 +97,7 @@ void Referee::Process() {
 
     Vector3 ballPos = match->GetBall()->Predict(0);
     // Single step maps to 1800 units.
-    if (match->GetMatchTime_ms() >= 1800 * GetScenarioConfig().second_half &&
+    if (!GetScenarioConfig().ManagerMode() && match->GetMatchTime_ms() >= 1800 * GetScenarioConfig().second_half &&
         match->GetMatchPhase() == e_MatchPhase_1stHalf) {
       match->StopPlay();
       buffer.desiredSetPiece = e_GameMode_KickOff;
@@ -156,6 +156,7 @@ void Referee::Process() {
           buffer.restartPos = Vector3(0, 0, 0);
           buffer.teamID = match->FirstTeam();
           buffer.setpiece_team = match->GetLastGoalTeam()->Opponent();
+          if (GetScenarioConfig().ManagerMode()) buffer.teamID = buffer.setpiece_team->GetID();
         } else if ((ballPos.coords[0] > 0 && lastSide > 0) ||
                    (ballPos.coords[0] < 0 && lastSide < 0)) {
           DO_VALIDATION;
@@ -223,7 +224,9 @@ void Referee::Process() {
     if (!match->IsInPlay() && !match->IsInSetPiece() && buffer.active == true) {
       DO_VALIDATION;
 
-      if (buffer.prepareTime == match->GetActualTime_ms()) {
+      if (GetScenarioConfig().ManagerMode() ? ReadyToPrepare() :
+          buffer.prepareTime == match->GetActualTime_ms()) {
+        prepared = true;
         DO_VALIDATION;
         if (buffer.endPhase == true) {
           if (match->GetMatchPhase() == e_MatchPhase_PreMatch) {
@@ -237,7 +240,9 @@ void Referee::Process() {
         DO_VALIDATION;
       }
 
-      if (buffer.startTime == match->GetActualTime_ms()) {
+      if (GetScenarioConfig().ManagerMode() ?
+          (prepared && buffer.startTime <= match->GetActualTime_ms()) :
+          buffer.startTime == match->GetActualTime_ms()) {
         DO_VALIDATION;
         // blow whistle and wait for set piece taker to touch the ball
         match->StartPlay();
@@ -252,6 +257,7 @@ void Referee::Process() {
     if (buffer.desiredSetPiece == e_GameMode_KickOff ||
         (buffer.taker->TouchAnim() && !buffer.taker->TouchPending())) {
       DO_VALIDATION;
+      prepared = false;
       buffer.active = false;
       match->StopSetPiece();
       match->GetTeam(0)->GetController()->PrepareSetPiece(e_GameMode_Normal, match->GetTeam(1), -1, -1);
@@ -283,6 +289,7 @@ void Referee::PrepareSetPiece(e_GameMode setPiece) {
                             ? -buffer.restartPos
                             : buffer.restartPos);
 
+  if (GetScenarioConfig().ManagerMode()) match->RefreshSelection();
   match->GetTeam(match->FirstTeam())
       ->GetController()
       ->PrepareSetPiece(setPiece, match->GetTeam(match->SecondTeam()),

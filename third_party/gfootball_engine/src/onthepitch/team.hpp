@@ -40,6 +40,15 @@ class Team {
     virtual ~Team();
 
     void Exit();
+    void InitBench();
+    void ActivateSlot(int i);
+    const std::vector<std::unique_ptr<Player>>& GetSquad() const { return squad; }
+    manager::Lineup Slots() const;
+    int usedSubs = 0;
+    void ApplyLineup(const manager::Lineup& next, int count, bool interval);
+    void ProcessLineup(EnvState* state);
+    void RefreshSelection();
+    void ApplyTactics(float width, float depth);
 
     void InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,
                      std::map<Vector3, Vector3> &colorCoords);
@@ -148,7 +157,9 @@ class Team {
 
     TeamAIController *teamController;
 
+    std::vector<std::unique_ptr<Player>> squad;
     std::vector<Player*> players;
+    float managerWidth = -1, managerDepth = -1;
 
     boost::intrusive_ptr<Node> teamNode;
     boost::intrusive_ptr<Node> playerNode;

@@ -351,6 +351,8 @@ void GameEnv::step() {
 void GameEnv::ProcessState(EnvState* state) {
   state->process(this->state);
   state->process(waiting_for_game_count);
+  if (scenario_config.ManagerMode())
+    context->gameTask->GetMatch()->ProcessManagerState(state);
   context->ProcessState(state);
   context->gameTask->GetMatch()->ProcessState(state);
 }

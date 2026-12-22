@@ -60,10 +60,8 @@ void Team::Exit() {
   Hide2D();
 
   humanGamers.clear();
-  for (unsigned int i = 0; i < players.size(); i++) {
-    DO_VALIDATION;
-    delete players[i];
-  }
+  players.clear();
+  squad.clear();
 
   delete teamController;
 
@@ -83,35 +81,33 @@ void Team::InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,
   playerNode->SetName("player");
   playerNode->SetLocalMode(e_LocalMode_Absolute);
 
-  // load all players in the team, even the players who sit on the bench. aww.
-  for (int i = 0; i < (signed int)teamData->GetPlayerNum(); i++) {
-    DO_VALIDATION;
-    PlayerData *playerData = teamData->GetPlayerData(i);
-    Player *player = new Player(this, playerData);
-    players.push_back(player);
-
-    if (i < playerNum) {
-      DO_VALIDATION;
-      // activate playerCount players (the starting eleven, usually)
-      std::string kitFilename;
-      // printf("%i player id\n", player->GetID());
-      auto formation = GetFormationEntry(player);
-      if (formation.role != e_PlayerRole_GK) {
-        DO_VALIDATION;
-        kitFilename = GetTeamData()->GetKitUrl() + "_kit_0" +
-                      int_to_str(GetMenuTask()->GetTeamKitNum(GetID())) +
-                      ".png";
-      } else {
-        kitFilename = "media/objects/players/textures/goalie_kit.png";
-      }
-      kit = GetContext().surface_manager.Fetch(kitFilename);
-      player->Activate(
-          playerNode, fullbodyNode,
-          colorCoords, kit, match->GetAnimCollection(), formation.lazy);
-    }
+  for (int i = 0; i < std::min(playerNum, teamData->GetPlayerNum()); ++i) {
+    squad.emplace_back(new Player(this, teamData->GetPlayerData(i)));
+    players.push_back(squad.back().get());
+    players.back()->squadIndex = i;
+    players.back()->appearance.entered = 0;
+    ActivateSlot(i);
   }
-
   designatedTeamPossessionPlayer = players.at(0);
+}
+
+void Team::InitBench() {
+  for (int i = squad.size(); i < teamData->GetPlayerNum(); ++i) {
+    squad.emplace_back(new Player(this, teamData->GetPlayerData(i)));
+    squad.back()->squadIndex = i;
+    squad.back()->HideBenchCaption();
+  }
+}
+
+void Team::ActivateSlot(int i) {
+  auto formation = teamData->GetFormationEntry(i);
+  auto filename = formation.role == e_PlayerRole_GK
+      ? "media/objects/players/textures/goalie_kit.png"
+      : teamData->GetKitUrl() + "_kit_0" +
+            int_to_str(GetMenuTask()->GetTeamKitNum(GetID())) + ".png";
+  kit = GetContext().surface_manager.Fetch(filename);
+  players.at(i)->Activate(playerNode, GetContext().fullbodyNode,
+      GetContext().colorCoords, kit, match->GetAnimCollection(), formation.lazy);
 }
 
 FormationEntry Team::GetFormationEntry(void *player) {
@@ -277,6 +273,7 @@ void Team::ResetSituation(const Vector3 &focusPos) {
   lastTouchPlayer = 0;
 
   designatedTeamPossessionPlayer = players.at(0);
+  if (GetScenarioConfig().ManagerMode()) RefreshSelection();
 
   for (unsigned int i = 0; i < players.size(); i++) {
     DO_VALIDATION;

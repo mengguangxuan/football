@@ -1,0 +1,249 @@
+// Native manager mode. Pause only between two complete physics ticks.
+#include "game_env.hpp"
+#include "manager_change.hpp"
+#include "gametask.hpp"
+#include "ai/ai_keyboard.hpp"
+
+using manager::require;
+
+void Player::ProcessRegistration(EnvState* state) {
+  appearance.process(state);
+  // Slot occupants already save these fields through ProcessState.
+  if (!appearance.playing() && !appearance.dismissed) {
+    state->process(cards);
+    state->process(cardEffectiveTime_ms);
+    state->process(fatigueFactorInv);
+  }
+}
+
+manager::Lineup Team::Slots() const {
+  manager::Lineup slots{};
+  for (int i = 0; i < playerNum; ++i) slots[i] = players.at(i)->squadIndex;
+  return slots;
+}
+
+void Team::RefreshSelection() {
+  for (auto* p : players) {
+    if (p->IsActive()) {
+      designatedTeamPossessionPlayer = p;
+      if (mainSelectedPlayer && !mainSelectedPlayer->IsActive())
+        mainSelectedPlayer = nullptr;
+      return;
+    }
+  }
+  throw std::logic_error("no active players");
+}
+
+void Match::RefreshSelection() {
+  for (auto* team : teams) team->RefreshSelection();
+  if (!designatedPossessionPlayer || !designatedPossessionPlayer->IsActive())
+    designatedPossessionPlayer = teams[first_team]->GetDesignatedTeamPossessionPlayer();
+}
+
+void Team::ApplyTactics(float width, float depth) {
+  managerWidth = width;
+  managerDepth = depth;
+  auto& user = teamData->GetTactics().userProperties;
+  user.Set("position_defense_width_factor", width);
+  user.Set("position_offense_depth_factor", depth);
+  teamController->UpdateTactics();
+}
+
+void Team::ApplyLineup(const manager::Lineup& next, int count, bool interval) {
+  const int now = match->GetMatchTime_ms();
+  for (auto* p : players) {
+    if (!p->IsActive()) continue;
+    if (std::find(next.begin(), next.end(), p->squadIndex) == next.end()) {
+      p->appearance.left = now;
+      p->Deactivate();
+    } else if (interval) {
+      p->RelaxFatigue(0.10f);
+    }
+  }
+  for (int i = 0; i < playerNum; ++i)
+    if (next[i] >= 0) players[i] = squad.at(next[i]).get();
+  for (int i = 0; i < playerNum; ++i) {
+    if (next[i] < 0) continue;
+    Player* p = players[i];
+    if (!p->IsActive()) {
+      p->appearance.entered = now;
+      ActivateSlot(i);
+    }
+    p->SetDynamicFormationEntry(teamData->GetFormationEntry(i));
+  }
+  usedSubs += count;
+}
+
+// Read topology before GameContext restores the RNG and before EnvState
+// resolves any Player*. No substitution, fatigue or statistics hooks here.
+void Team::ProcessLineup(EnvState* state) {
+  auto slots = Slots();
+  state->process(usedSubs);
+  state->process(managerWidth);
+  state->process(managerDepth);
+  if (state->Load() && managerWidth >= 0) ApplyTactics(managerWidth, managerDepth);
+  for (auto& p : squad) p->ProcessRegistration(state);
+  std::array<bool, manager::max_squad> seen{};
+  for (int i = 0; i < playerNum; ++i) {
+    state->process(slots[i]);
+    int id = slots[i];
+    require(id >= 0 && id < int(squad.size()) && !seen[id], "invalid saved slots");
+    seen[id] = true;
+    auto f = teamData->GetFormationEntry(i);
+    f.ProcessState(state);
+    if (state->Load()) teamData->SetFormationEntry(i, f);
+  }
+  if (!state->Load()) return;
+  for (auto* p : players)
+    if (!seen[p->squadIndex] && p->IsActive()) p->Deactivate();
+  for (int i = 0; i < playerNum; ++i) players[i] = squad.at(slots[i]).get();
+  for (int i = 0; i < playerNum; ++i) {
+    auto* p = players[i];
+    if (!p->CastHumanoid()) ActivateSlot(i);
+    if (p->appearance.dismissed && p->IsActive()) p->Deactivate();
+  }
+}
+
+void Match::ProcessManagerState(EnvState* state) {
+  auto& cfg = GetScenarioConfig();
+  std::string identity = cfg.rosterKey;
+  state->process(identity);
+  require(identity == cfg.rosterKey, "wrong manager roster");
+  state->process(physicsTick);
+  state->process(frameTicks);
+  state->process(windowId);
+  state->process(windowSerial);
+  state->process(referee->prepared);
+  state->process(delivered);
+  int count = timeline.size();
+  state->process(count);
+  require(delivered >= 0 && delivered <= count && count <= 200000, "bad manager timeline");
+  timeline.resize(count);
+  for (auto& event : timeline) event.process(state);
+  for (int i = 0; i < 2; ++i) {
+    state->process(halfScore[i]);
+    state->process(totals[i].ownGoalsFor);
+    state->process(totals[i].uncredited);
+    teams[i]->ProcessLineup(state);
+  }
+}
+
+bool Referee::ReadyToPrepare() const {
+  return buffer.active && !prepared && !match->IsInPlay() &&
+         !match->IsInSetPiece() && match->GetActualTime_ms() >= buffer.prepareTime;
+}
+
+void Referee::FinishMatch() {
+  match->StopPlay();
+  match->StopSetPiece();
+  buffer = RefereeBuffer{};
+  prepared = false;
+  foul = Foul{};
+  foul.hasBeenProcessed = true;
+  offsidePlayers.clear();
+  afterSetPieceRelaxTime_ms = 0;
+}
+
+void Referee::ScheduleInterval() {
+  FinishMatch();
+  buffer.active = buffer.endPhase = true;
+  buffer.desiredSetPiece = e_GameMode_KickOff;
+  buffer.stopTime = buffer.prepareTime = match->GetActualTime_ms();
+  buffer.startTime = buffer.prepareTime + 200;
+  buffer.restartPos = GetScenarioConfig().ball_position;
+  buffer.teamID = GetScenarioConfig().LeftTeamOwnsBall() ? 1 : 0;
+  buffer.setpiece_team = match->GetTeam(buffer.teamID);
+}
+
+void Match::ManagerBoundary(bool stopAtRestart) {
+  if (windowId || matchPhase == e_MatchPhase_FullTime ||
+      matchPhase == e_MatchPhase_PreMatch) return;
+  const bool first = matchPhase == e_MatchPhase_1stHalf;
+  const unsigned long end = 1800UL * (first ? GetScenarioConfig().second_half
+                                             : GetScenarioConfig().game_duration);
+  if (matchTime_ms < end && !referee->ReadyToPrepare()) return;
+  for (auto* team : teams) {
+    for (auto* p : team->GetAllPlayers()) {
+      if (!p->PendingDismissal()) continue;
+      require(team->GetActivePlayersCount() > 1, "cannot dismiss last player");
+      p->SendOff();
+    }
+  }
+  if (matchTime_ms >= end) {
+    matchTime_ms = end;
+    if (first) {
+      for (int i = 0; i < 2; ++i) halfScore[i] = GetScore(i);
+      referee->ScheduleInterval();
+      SetMatchPhase(e_MatchPhase_HalfTime);
+      windowId = ++windowSerial;
+    } else {
+      referee->FinishMatch();
+      SetMatchPhase(e_MatchPhase_FullTime);
+      for (auto* team : teams)
+        for (auto* p : team->GetAllPlayers())
+          if (p->IsActive()) p->appearance.left = end;
+    }
+  } else if (stopAtRestart) {
+    windowId = ++windowSerial;
+  }
+}
+
+void GameEnv::ManagerTick() {
+  Match* m = context->gameTask->GetMatch();
+  ++m->physicsTick;
+  context->gameTask->ProcessPhase();
+  if (++m->frameTicks == GetGameConfig().physics_steps_per_frame) {
+    m->frameTicks = 0;
+    if (m->IsInPlay()) {
+      ++context->step;
+      for (auto controller : GetControllers()) controller->ResetNotSticky();
+    }
+  }
+}
+
+void GameEnv::AdvanceManager(int target, bool stopAtRestart) {
+  require(scenario_config.ManagerMode(), "not a manager match");
+  Match* m = context->gameTask->GetMatch();
+  require(target >= 0 && target <= 5400000, "invalid match target");
+  for (int i = 0; i < 200000; ++i) {
+    m->ManagerBoundary(stopAtRestart);
+    if (m->windowId || m->GetMatchPhase() == e_MatchPhase_FullTime ||
+        m->GetMatchTime_ms() >= static_cast<unsigned long>(target)) return;
+    ManagerTick();
+  }
+  throw std::runtime_error("manager physics limit exceeded");
+}
+
+void Match::RecordShot(Player* actor) {
+  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats)
+    ++actor->appearance.shots;
+}
+
+void Match::RecordGoal(bool own) {
+  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats)
+    totals[lastGoalTeam->GetID()].goal(lastGoalScorer ? &lastGoalScorer->appearance : nullptr, own);
+}
+
+void manager::Apply(Match* m, Change (&change)[2]) {
+  const bool interval = m->GetMatchPhase() == e_MatchPhase_HalfTime;
+  for (int side : {0, 1}) {
+    auto* team = m->GetTeam(side);
+    auto& c = change[side];
+    if (c.count) {
+      auto current = team->Slots();
+      for (int id : current)
+        if (!team->GetSquad()[id]->appearance.dismissed &&
+            std::find(c.next.begin(), c.next.end(), id) == c.next.end())
+          m->timeline.push_back({"Out", side, id, -1, int(m->GetMatchTime_ms()), m->physicsTick});
+      for (int id : c.next)
+        if (id >= 0 && team->GetSquad()[id]->appearance.entered < 0)
+          m->timeline.push_back({"In", side, id, -1, int(m->GetMatchTime_ms()), m->physicsTick});
+    }
+    for (size_t i = 0; i < c.formation.size(); ++i)
+      team->SetFormationEntry(team->GetAllPlayers()[i], c.formation[i]);
+    if (c.width >= 0) team->ApplyTactics(c.width, c.depth);
+    if (c.supplied || interval) team->ApplyLineup(c.next, c.count, interval);
+  }
+  if (interval) m->SetMatchPhase(e_MatchPhase_2ndHalf);
+  m->windowId = 0;
+}

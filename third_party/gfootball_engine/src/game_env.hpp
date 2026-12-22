@@ -61,6 +61,8 @@ struct GameEnv {
   std::string set_state(const std::string& state);
   void tracker_setup(long start, long end) { GetTracker()->setup(start, end); }
   void step();
+  void ManagerTick();
+  void AdvanceManager(int target, bool stopAtRestart);
   void ProcessState(EnvState* state);
   ScenarioConfig& config();
 

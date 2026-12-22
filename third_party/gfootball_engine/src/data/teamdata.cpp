@@ -273,6 +273,12 @@ TeamData::TeamData(int teamDatabaseID, const std::vector<FormationEntry> &f) {
   // factory tactics
 
   tree = loader.Load(factoryTacticsString);
+  if (GetScenarioConfig().ManagerMode()) {
+    formation = f;
+    for (const auto& values : GetScenarioConfig().squads[teamDatabaseID == 3 ? 0 : 1])
+      playerData.push_back(new PlayerData(values));
+    return;
+  }
   // load players
   playerData.push_back(new PlayerData(398, teamDatabaseID == 3));
   playerData.push_back(new PlayerData(11, teamDatabaseID == 3));

@@ -62,6 +62,17 @@ class Match {
     virtual ~Match();
 
     void Exit();
+    int physicsTick = 0, frameTicks = 0;
+    int windowId = 0, windowSerial = 0;
+    int halfScore[2] = {};
+    manager::Totals totals[2];
+    std::vector<manager::Event> timeline;
+    int delivered = 0;
+    void ManagerBoundary(bool stopAtRestart);
+    void ProcessManagerState(EnvState* state);
+    void RefreshSelection();
+    void RecordGoal(bool own);
+    void RecordShot(Player* actor);
     void Mirror(bool team_0, bool team_1, bool ball);
 
     void SetRandomSunParams();

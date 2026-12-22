@@ -41,6 +41,7 @@ class TeamData {
     Vector3 GetColor1() const { return color1; }
     Vector3 GetColor2() const { return color2; }
 
+    TeamTactics &GetTactics() { return tactics; }
     const TeamTactics &GetTactics() const { return tactics; }
 
     FormationEntry GetFormationEntry(int num) const;

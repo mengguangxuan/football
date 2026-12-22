@@ -140,6 +140,10 @@ Match::Match(MatchData *matchData, const std::vector<AIControlledKeyboard *> &co
       GetContext().surface_manager.Fetch(kitFilename);
   officials = new Officials(this, GetContext().fullbodyNode, GetContext().colorCoords, kit, anims);
 
+  if (GetScenarioConfig().ManagerMode()) {
+    teams[first_team]->InitBench();
+    teams[second_team]->InitBench();
+  }
   dynamicNode->AddObject(officials->GetYellowCardGeom());
   dynamicNode->AddObject(officials->GetRedCardGeom());
 
@@ -487,6 +491,7 @@ void Match::ResetSituation(const Vector3 &focusPos) {
 
 void Match::SetMatchPhase(e_MatchPhase newMatchPhase) {
   matchPhase = newMatchPhase;
+  if (GetScenarioConfig().ManagerMode()) return;
   teams[first_team]->RelaxFatigue(1.0f);
   teams[second_team]->RelaxFatigue(1.0f);
 }
@@ -658,7 +663,12 @@ void Match::ProcessState(EnvState* state) {
   teams[first_team]->GetAllPlayers(players);
   teams[second_team]->GetAllPlayers(players);
   state->SetControllers(controllers);
-  state->SetPlayers(players);
+  if (GetScenarioConfig().ManagerMode()) {
+    std::vector<Player*> registered;
+    for (int id : {first_team, second_team})
+      for (const auto& p : teams[id]->GetSquad()) registered.push_back(p.get());
+    state->SetPlayers(registered);
+  } else state->SetPlayers(players);
   state->SetAnimations(state->getContext()->anims->GetAnimations());
   state->SetTeams(teams[first_team], teams[second_team]);
 
@@ -855,6 +865,16 @@ static int ObservationSlot(Player *player) {
 
 void Match::RecordFact(const char *kind, Player *actor, Player *other,
                        e_TouchType touch, const Vector3 *location) {
+  if (GetScenarioConfig().ManagerMode()) {
+    const bool goal = !strcmp(kind, "Goal") || !strcmp(kind, "OwnGoal");
+    if (!goal && strcmp(kind, "Shot") && strcmp(kind, "Foul") &&
+        strcmp(kind, "Yellow") && strcmp(kind, "Red")) return;
+    if (!GetScenarioConfig().collectStats && !strcmp(kind, "Shot")) return;
+    timeline.push_back({kind, goal ? lastGoalTeam->GetID() : actor->GetTeamID(),
+        actor ? actor->squadIndex : -1, other ? other->squadIndex : -1,
+        int(matchTime_ms), physicsTick});
+    return;
+  }
   if (!actor) return;
   // Referee positions already use the pitch frame. Ball coordinates can
   // be mirrored while the engine processes one team.
@@ -1009,6 +1029,7 @@ bool Match::Process() {
           SpamMessage("It's an OWN GOAL! oh noes!", 4000);
         }
       }
+      RecordGoal(ownGoal);
       RecordFact(ownGoal ? "OwnGoal" : "Goal", lastGoalScorer);
     }
   }
@@ -1876,6 +1897,9 @@ void Match::BumpActualTime_ms(unsigned long time) {
   if (IsInPlay()) {
     DO_VALIDATION;
     matchTime_ms += time * (1.0f / matchDurationFactor);
+    if (GetScenarioConfig().ManagerMode())
+      matchTime_ms = std::min(matchTime_ms, 1800UL * (matchPhase == e_MatchPhase_1stHalf
+          ? GetScenarioConfig().second_half : GetScenarioConfig().game_duration));
   }
   actualTime_ms += time;
   if (IsGoalScored()) goalScoredTimer += time; else goalScoredTimer = 0;

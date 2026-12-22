@@ -102,6 +102,10 @@ class GameConfig {
 
 struct ScenarioConfig {
  public:
+  std::vector<std::vector<float>> squads[2];
+  bool ManagerMode() const { return !squads[0].empty(); }
+  bool collectStats = true;
+  std::string rosterKey;
   static SHARED_PTR<ScenarioConfig> make() {
     return SHARED_PTR<ScenarioConfig>(new ScenarioConfig());
   }

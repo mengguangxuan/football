@@ -122,6 +122,8 @@ enum e_MatchPhase {
   e_MatchPhase_PreMatch,
   e_MatchPhase_1stHalf,
   e_MatchPhase_2ndHalf,
+  e_MatchPhase_HalfTime,
+  e_MatchPhase_FullTime,
 };
 
 enum e_PlayerCommandModifier {

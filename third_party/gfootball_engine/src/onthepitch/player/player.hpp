@@ -20,6 +20,7 @@
 
 #include "humanoid/humanoid.hpp"
 #include "playerbase.hpp"
+#include "../../manager_rules.hpp"
 
 #include "../../utils/gui2/widgets/caption.hpp"
 
@@ -47,6 +48,12 @@ class Player : public PlayerBase {
   public:
     Player(Team *team, PlayerData *playerData);
     virtual ~Player();
+    int squadIndex = -1;
+    manager::Appearance appearance;
+    int CardCount() const { return cards; }
+    bool PendingDismissal() const { return cards > 1 && isActive; }
+    void HideBenchCaption() { nameCaption->Hide(); }
+    void ProcessRegistration(EnvState* state);
 
     Humanoid *CastHumanoid();
     ElizaController *CastController();

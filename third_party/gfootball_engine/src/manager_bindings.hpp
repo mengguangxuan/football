@@ -1,0 +1,241 @@
+// Included only by ai.cpp. Keep Boost.Python out of the simulation.
+#pragma once
+#include "manager_change.hpp"
+
+namespace manager {
+#define ABILITY(key) {#key, key}
+struct AbilityName { const char* key; PlayerStat stat; };
+static constexpr AbilityName keys[] = {
+    ABILITY(physical_balance), ABILITY(physical_reaction),
+    ABILITY(physical_acceleration), ABILITY(physical_velocity),
+    ABILITY(physical_stamina), ABILITY(physical_agility),
+    ABILITY(physical_shotpower), ABILITY(technical_standingtackle),
+    ABILITY(technical_slidingtackle), ABILITY(technical_ballcontrol),
+    ABILITY(technical_dribble), ABILITY(technical_shortpass),
+    ABILITY(technical_highpass), ABILITY(technical_header),
+    ABILITY(technical_shot), ABILITY(technical_volley),
+    ABILITY(mental_calmness), ABILITY(mental_workrate),
+    ABILITY(mental_resilience), ABILITY(mental_defensivepositioning),
+    ABILITY(mental_offensivepositioning), ABILITY(mental_vision)};
+#undef ABILITY
+static_assert(sizeof(keys) / sizeof(*keys) == player_stat_max, "PlayerStat drift");
+
+static double number(bp::object value) {
+  require(!PyBool_Check(value.ptr()), "boolean numeric value");
+  double n = bp::extract<double>(value);
+  require(std::isfinite(n), "non-finite value");
+  return n;
+}
+
+static int integer(bp::object value) {
+  require(PyLong_CheckExact(value.ptr()), "integer expected");
+  return bp::extract<int>(value);
+}
+
+static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
+                      std::string key, bool collect) {
+  require(!key.empty() && key.size() <= 256, "missing roster identity");
+  require(cfg.left_team.size() == slots && cfg.right_team.size() == slots,
+          "manager mode requires eleven positions");
+  std::vector<std::vector<float>> parsed[2];
+  for (int side : {0, 1}) {
+    const auto& formation = side ? cfg.right_team : cfg.left_team;
+    require(std::count_if(formation.begin(), formation.end(), [](const FormationEntry& f) {
+      return f.role == e_PlayerRole_GK;
+    }) == 1, "one starting goalkeeper required");
+    bp::list rows = side ? right : left;
+    require(bp::len(rows) >= slots && bp::len(rows) <= max_squad, "invalid squad length");
+    for (int i = 0; i < bp::len(rows); ++i) {
+      bp::dict attrs = bp::extract<bp::dict>(rows[i]);
+      require(bp::len(attrs) == player_stat_max, "expected 22 abilities");
+      std::vector<float> values(player_stat_max);
+      for (const auto& entry : keys) {
+        require(attrs.has_key(entry.key), "missing ability");
+        values[entry.stat] = attribute(number(attrs[entry.key]));
+      }
+      parsed[side].push_back(std::move(values));
+    }
+  }
+  for (int side : {0, 1}) cfg.squads[side].swap(parsed[side]);
+  cfg.rosterKey = key;
+  cfg.collectStats = collect;
+}
+
+static const char* Phase(e_MatchPhase phase) {
+  switch (phase) {
+    case e_MatchPhase_PreMatch: return "PreMatch";
+    case e_MatchPhase_1stHalf: return "1stHalf";
+    case e_MatchPhase_HalfTime: return "HalfTime";
+    case e_MatchPhase_2ndHalf: return "2ndHalf";
+    case e_MatchPhase_FullTime: return "FullTime";
+  }
+  throw std::logic_error("bad phase");
+}
+
+static bp::dict Status(Match* m, bool diagnostic = false) {
+  bp::dict out;
+  auto phase = m->GetMatchPhase();
+  out["phase"] = Phase(phase);
+  out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
+      ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
+  out["windowId"] = m->windowId;
+  out["matchTimeMs"] = m->GetMatchTime_ms();
+  out["actualTimeMs"] = m->GetActualTime_ms();
+  out["physicsTick"] = m->physicsTick;
+  out["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
+  out["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
+  out["restart"] = m->windowId ? int(m->GetReferee()->GetBuffer().desiredSetPiece) : -1;
+  bp::list teams;
+  for (int side : {0, 1}) {
+    auto* team = m->GetTeam(side);
+    bp::dict row;
+    bp::list lineup, people;
+    for (auto* p : team->GetAllPlayers())
+      lineup.append(p->IsActive() ? p->squadIndex : -1);
+    row["slots"] = lineup;
+    row["used"] = team->usedSubs;
+    row["ownGoalsFor"] = m->totals[side].ownGoalsFor;
+    row["uncreditedGoals"] = m->totals[side].uncredited;
+    int shots = 0;
+    for (const auto& obj : team->GetSquad()) {
+      auto* p = obj.get();
+      const auto& a = p->appearance;
+      bp::dict person;
+      person["squadIndex"] = p->squadIndex;
+      person["entered"] = a.entered;
+      person["left"] = a.left;
+      person["dismissed"] = a.dismissed;
+      person["hasCard"] = p->HasCards();
+      person["cards"] = p->CardCount();
+      person["fitness"] = p->GetFatigueFactorInv();
+      person["playedMs"] = a.duration(m->GetMatchTime_ms());
+      if (GetScenarioConfig().collectStats && a.entered >= 0) {
+        person["goals"] = a.goals;
+        person["shots"] = a.shots;
+        shots += a.shots;
+      }
+      if (diagnostic) {
+        bp::dict attrs;
+        for (auto entry : keys) attrs[entry.key] = p->GetPlayerData()->GetStat(entry.stat);
+        person["attributes"] = attrs;
+        person["cachedVelocity"] = p->GetPlayerData()->get_physical_velocity();
+        person["stableId"] = p->GetStableID();
+        person["active"] = p->IsActive();
+      }
+      people.append(person);
+    }
+    if (GetScenarioConfig().collectStats) row["shots"] = shots;
+    row["players"] = people;
+    teams.append(row);
+  }
+  out["teams"] = teams;
+  return out;
+}
+
+static bp::tuple EventTuple(const Event& e, int sequence) {
+  return bp::make_tuple(e.kind, e.side, e.actor, e.other, e.ms, e.tick, sequence);
+}
+
+static bp::dict Report(Match* m) {
+  require(GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
+          m->GetMatchPhase() == e_MatchPhase_FullTime, "no final report");
+  bp::dict report, coverage;
+  bp::list teams, people, timeline;
+  report["schemaVersion"] = 1;
+  report["rulesVersion"] = 1;
+  report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
+  report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
+  for (int side : {0, 1}) {
+    const auto& totals = m->totals[side];
+    int goals = 0, shots = 0;
+    for (auto& p : m->GetTeam(side)->GetSquad()) {
+      const auto& a = p->appearance;
+      if (a.entered < 0) continue;
+      bp::dict row;
+      row["side"] = side;
+      row["squadIndex"] = p->squadIndex;
+      row["goals"] = a.goals;
+      row["shots"] = a.shots;
+      row["playedMs"] = a.duration(m->GetMatchTime_ms());
+      people.append(row);
+      goals += a.goals;
+      shots += a.shots;
+    }
+    require(goals + totals.ownGoalsFor + totals.uncredited == m->GetScore(side),
+            "goal attribution mismatch");
+    bp::dict row;
+    row["side"] = side;
+    row["shots"] = shots;
+    row["ownGoalsFor"] = totals.ownGoalsFor;
+    row["uncreditedGoals"] = totals.uncredited;
+    row["attribution"] = totals.uncredited ? "partial" : "complete";
+    teams.append(row);
+  }
+  for (int i = 0; i < int(m->timeline.size()); ++i)
+    timeline.append(EventTuple(m->timeline[i], i));
+  coverage["goals"] = "complete";
+  coverage["shots"] = "complete";
+  coverage["shotsOnTarget"] = "notCollected";
+  report["teams"] = teams;
+  report["players"] = people;
+  report["events"] = timeline;
+  report["coverage"] = coverage;
+  return report;
+}
+
+static void Resume(Match* m, int window, bp::list requests) {
+  require(window > 0 && m->windowId == window && m->GetReferee()->ReadyToPrepare(),
+          "window is closed");
+  Change change[2];
+  for (int side : {0, 1}) {
+    auto* team = m->GetTeam(side);
+    auto& c = change[side];
+    c.next = team->Slots();
+    for (int i = 0; i < slots; ++i)
+      if (team->GetSquad()[c.next[i]]->appearance.dismissed) c.next[i] = -1;
+  }
+  for (int j = 0; j < bp::len(requests); ++j) {
+    bp::dict req = bp::extract<bp::dict>(requests[j]);
+    int side = integer(req["side"]);
+    require(side >= 0 && side < 2 && !change[side].supplied, "invalid or repeated team");
+    auto* team = m->GetTeam(side);
+    auto& c = change[side];
+    c.supplied = true;
+    bp::list ids = bp::extract<bp::list>(req["slots"]);
+    require(bp::len(ids) == slots, "expected eleven slots");
+    for (int i = 0; i < slots; ++i) c.next[i] = integer(ids[i]);
+    const auto& squad = team->GetSquad();
+    c.count = validate(team->Slots(), c.next, squad.size(), team->usedSubs,
+        [&](int id) -> const Appearance& { return squad.at(id)->appearance; });
+    if (req.has_key("formation")) {
+      bp::list formation = bp::extract<bp::list>(req["formation"]);
+      require(bp::len(formation) == slots, "expected eleven positions");
+      for (int i = 0; i < slots; ++i) {
+        bp::dict f = bp::extract<bp::dict>(formation[i]);
+        double x = number(f["x"]), y = number(f["y"]);
+        int role = integer(f["role"]);
+        require(std::abs(x) <= 1 && std::abs(y) <= 0.42 &&
+                role >= e_PlayerRole_GK && role <= e_PlayerRole_CF, "invalid formation");
+        auto current = team->GetTeamData()->GetFormationEntry(i);
+        c.formation.emplace_back(x, y, static_cast<e_PlayerRole>(role),
+                                 current.lazy, current.controllable);
+      }
+    }
+    if (req.has_key("tactics")) {
+      bp::dict tactics = bp::extract<bp::dict>(req["tactics"]);
+      require(bp::len(tactics) == 2, "unsupported tactic");
+      c.width = number(tactics["defenseWidth"]);
+      c.depth = number(tactics["offenseDepth"]);
+      require(c.width >= 0 && c.width <= 1 && c.depth >= 0 && c.depth <= 1,
+              "tactic out of range");
+    }
+    int keepers = 0;
+    for (int i = 0; i < slots; ++i) {
+      auto f = c.formation.empty() ? team->GetTeamData()->GetFormationEntry(i) : c.formation[i];
+      if (c.next[i] >= 0 && f.role == e_PlayerRole_GK) ++keepers;
+    }
+    require(keepers == 1, "one active goalkeeper required");
+  }
+  Apply(m, change);
+}
+}  // namespace manager

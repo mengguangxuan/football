@@ -506,6 +506,16 @@ PlayerData::PlayerData(int playerDatabaseID, bool left_team) {
   UpdateValues();
 }
 
+PlayerData::PlayerData(const std::vector<float>& values) {
+  skinColor = 1;
+  hairStyle = "short01";
+  hairColor = "darkblonde";
+  height = 1.8f;
+  for (int i = 0; i < player_stat_max; ++i)
+    stats.Set(static_cast<PlayerStat>(i), values.at(i));
+  UpdateValues();
+}
+
 PlayerData::PlayerData() {
   DO_VALIDATION;
   // officials, for example, use this constructor
