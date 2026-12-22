@@ -66,6 +66,9 @@ class Referee {
     void ScheduleInterval();
     void FinishMatch();
     bool prepared = false;
+    bool PendingAdvantage() const {
+      return foul.foulType != 0 && foul.advantage && !foul.hasBeenProcessed;
+    }
 
     void PrepareSetPiece(e_GameMode setPiece);
 

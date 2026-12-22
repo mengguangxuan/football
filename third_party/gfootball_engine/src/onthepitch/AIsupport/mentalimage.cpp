@@ -77,6 +77,11 @@ void MentalImage::ProcessState(EnvState* state, Match* match) {
   size = ballPredictions.size();
   state->process(size);
   ballPredictions.resize(size);
+  // Match mirrors the ball and existing images before loading. Newly
+  // allocated history entries missed that step and must use the same
+  // coordinate frame before decoding their predictions.
+  if (state->getConfig()->ManagerMode() && state->Load())
+    ballPredictions_mirrored = match->isBallMirrored();
   for (auto& b : ballPredictions) {
     if (state->getConfig()->reverse_team_processing &&
         !ballPredictions_mirrored) {

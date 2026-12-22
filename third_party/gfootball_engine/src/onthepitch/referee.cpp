@@ -353,9 +353,11 @@ void Referee::BallTouched() {
           buffer.restartPos = ballOwner->GetPitchPosition();
           buffer.teamID = 1 - lastTouchTeamID;
           buffer.active = true;
-          if (GetScenarioConfig().ManagerMode())
+          if (GetScenarioConfig().ManagerMode()) {
+            match->possession.offside(lastTouchTeamID);
             match->timeline.push_back({"Offside", lastTouchTeamID, ballOwner->squadIndex, -1,
                                        int(match->GetMatchTime_ms()), match->physicsTick});
+          }
           match->SpamMessage("offside!");
         }
       }

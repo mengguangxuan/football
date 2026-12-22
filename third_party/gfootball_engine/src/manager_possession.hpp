@@ -109,9 +109,15 @@ struct Possession {
     end(false);
   }
 
-  void end(bool out) {
+  // The referee has ruled out a legal reception. A pending pass by the
+  // other side cannot be attributed to the offside player.
+  void offside(int side) {
+    end(passer >= 0 && team(passer) == side);
+  }
+
+  void end(bool failed) {
     if (passer >= 0) {
-      if (out) ++players[passer].failed;
+      if (failed) ++players[passer].failed;
       else ++players[passer].unresolved;
     }
     contested += loose;

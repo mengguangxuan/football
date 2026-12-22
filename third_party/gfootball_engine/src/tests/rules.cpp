@@ -88,6 +88,19 @@ void possessionRules() {
   game.contact(b, "Shot", 13);
   game.goal(-1);  // own goal or unknown scorer
   assert(game.players[a].assists == 1);
+  game.contact(a, "Pass", 14);
+  game.contact(c, "Touch", 15);  // deflection does not establish control
+  game.step(-1);
+  game.offside(0);
+  game.end(false);  // end-of-tick dead ball must not count a second time
+  assert(game.players[a].failed == 3 && game.players[a].unresolved == 0);
+  game.contact(c, "Pass", 16);
+  game.offside(0);
+  assert(game.players[c].unresolved == 2 && game.players[c].failed == 0);
+  game.contact(a, "Pass", 17);
+  game.contact(c, "Touch", 18);
+  game.step(c);  // intercepted after the deflection
+  assert(game.players[a].failed == 4 && game.losses[0] == 2);
   assert(game.live == game.controlled[0] + game.controlled[1] + game.contested);
 }
 
