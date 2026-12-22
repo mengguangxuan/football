@@ -8,7 +8,92 @@ template<class F> void rejects(F fn) {
   assert(false);
 }
 
+void refereeReport() {
+  const std::vector<Event> events = {
+      {"FoulCandidate", 0, 8, 4, 20, 1}, {"AdvantagePlayed", 1, 4, -1, 20, 1},
+      {"Foul", 0, 8, 4, 50, 2}, {"Yellow", 0, 8, -1, 50, 2},
+      {"Foul", 0, 8, 5, 80, 3}, {"Yellow", 0, 8, -1, 80, 3},
+      {"Out", 1, 8, -1, 90, 4}, {"In", 1, 11, -1, 90, 4},
+      {"Foul", 1, 11, 2, 100, 5}, {"Red", 1, 11, -1, 100, 5},
+      {"CornerAwarded", 0, -1, -1, 200, 6}, {"Offside", 0, 9, -1, 220, 7}};
+  const RefereeReport report(events);
+  const auto& cautioned = report.players[0][8];
+  assert(cautioned.fouls == 2 && cautioned.yellows == 2 && !cautioned.straightReds);
+  assert(report.players[1][8].fouls == 0 && report.players[1][11].straightReds == 1);
+  assert(report.corners[0] == 1 && !report.corners[1]);
+  Discipline team;
+  for (const auto& p : report.players[0]) team.add(p);
+  assert(team.fouls == 2 && team.offsides == 1 && team.yellows == 2);
+  assert(RefereeReport(events).players[0][8].yellows == 2);
+  rejects([] { RefereeReport({{"Offside", 0, -1, -1, 0, 0}}); });
+  rejects([] { RefereeReport({{"CornerAwarded", 2, -1, -1, 0, 0}}); });
+}
+
+struct Snapshot {
+  std::vector<int> data;
+  size_t pos = 0;
+  bool reading = false;
+  void process(int& n) {
+    if (reading) n = data.at(pos++);
+    else data.push_back(n);
+  }
+};
+
+void possessionRules() {
+  const int a = Possession::id(0, 8), b = Possession::id(0, 11), c = Possession::id(1, 8);
+  Possession game;
+  game.contact(a, "Pass", 1);
+  game.step(a);
+  game.contact(c, "Touch", 2);  // ricochet, no control
+  game.contact(c, "Touch", 2);
+  game.step(-1);
+  assert(game.passer == a && game.players[c].touches == 1);
+  Snapshot saved;
+  game.process(&saved);
+  Possession restored;
+  saved.reading = true;
+  restored.process(&saved);
+  assert(saved.pos == saved.data.size());
+  for (auto* p : {&game, &restored}) {
+    p->contact(b, "Shot", 3);  // first-time shot
+    p->step(-1);
+    p->goal(b);
+    assert(p->players[a].completed == 1 && p->players[a].keyPasses == 1 && p->players[a].assists == 1);
+    assert(p->live == 3 && p->controlled[0] == 2 && p->contested == 1);
+  }
+  game.contact(a, "Pass", 4);
+  game.step(c);
+  assert(game.players[a].failed == 1 && game.losses[0] == 1);
+  game.contact(c, "Pass", 5);
+  game.step(-1);
+  game.end(false);  // unresolved at the whistle
+  assert(game.players[c].unresolved == 1);
+  game.contact(b, "Pass", 6);
+  game.end(true);   // ball out
+  assert(game.players[b].failed == 1);
+  game.contact(a, "Pass", 7);
+  game.step(b);
+  game.contact(b, "Shot", 8);
+  game.step(c);
+  game.contact(b, "Shot", 9);
+  game.goal(b);
+  assert(game.players[a].keyPasses == 2 && game.players[a].assists == 1);
+  assert(game.losses[0] == 1);  // a saved shot is not a turnover
+  game.contact(a, "Pass", 10);
+  game.step(a);
+  game.contact(a, "Touch", 11);
+  game.step(a);
+  assert(game.players[a].failed == 2);
+  game.contact(a, "Pass", 12);
+  game.contact(b, "Shot", 13);
+  game.goal(-1);  // own goal or unknown scorer
+  assert(game.players[a].assists == 1);
+  assert(game.live == game.controlled[0] + game.controlled[1] + game.contested);
+}
+
 int main() {
+  possessionRules();
+  refereeReport();
   assert(attribute(0.01) == 0.01f && attribute(1) == 1);
   for (double x : {0., 1.01, std::numeric_limits<double>::quiet_NaN()})
     rejects([=]{ attribute(x); });

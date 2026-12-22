@@ -266,6 +266,9 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
   player->SetLastTouchTime_ms(match->GetActualTime_ms());
   player->SetLastTouchType(touchType);
   match->SetLastTouchTeamID(GetID(), touchType);
+  if (kind && GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
+      match->IsInPlay() && !match->IsGoalScored())
+    match->possession.contact(manager::Possession::id(GetID(), player->squadIndex), kind, match->physicsTick);
 }
 
 void Team::ResetSituation(const Vector3 &focusPos) {

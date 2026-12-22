@@ -218,6 +218,11 @@ void Referee::Process() {
     }
 
     CheckFoul();
+    // The sideline and foul checks above can supersede an initial corner.
+    if (GetScenarioConfig().ManagerMode() && buffer.active &&
+        buffer.desiredSetPiece == e_GameMode_Corner && !match->IsInPlay())
+      match->timeline.push_back({"CornerAwarded", buffer.teamID, -1, -1,
+                                 int(match->GetMatchTime_ms()), match->physicsTick});
 
   } else {  // not in play, maybe something needs to happen?
 
@@ -348,6 +353,9 @@ void Referee::BallTouched() {
           buffer.restartPos = ballOwner->GetPitchPosition();
           buffer.teamID = 1 - lastTouchTeamID;
           buffer.active = true;
+          if (GetScenarioConfig().ManagerMode())
+            match->timeline.push_back({"Offside", lastTouchTeamID, ballOwner->squadIndex, -1,
+                                       int(match->GetMatchTime_ms()), match->physicsTick});
           match->SpamMessage("offside!");
         }
       }

@@ -1,0 +1,122 @@
+#pragma once
+
+#include <array>
+#include <cstring>
+
+namespace manager {
+// Only stable registration indices cross a snapshot. No simulation pointers.
+struct Passing {
+  int touches = 0, attempts = 0, completed = 0, failed = 0, unresolved = 0;
+  int keyPasses = 0, assists = 0;
+  int lastTouchTick = -1;
+
+  template<class State> void process(State* s) {
+    for (int* n : {&touches, &attempts, &completed, &failed, &unresolved,
+                   &keyPasses, &assists, &lastTouchTick}) s->process(*n);
+  }
+
+  void add(const Passing& p) {
+    touches += p.touches;
+    attempts += p.attempts;
+    completed += p.completed;
+    failed += p.failed;
+    unresolved += p.unresolved;
+    keyPasses += p.keyPasses;
+    assists += p.assists;
+  }
+};
+
+struct Possession {
+  static int id(int side, int index) {
+    require(side >= 0 && side < 2 && index >= 0 && index < max_squad, "invalid possession actor");
+    return side * max_squad + index;
+  }
+  static int team(int actor) { return actor / max_squad; }
+  std::array<Passing, 2 * max_squad> players{};
+  std::array<int, 2> controlled{}, losses{};
+  int live = 0, contested = 0, loose = 0, releaseTick = -1;
+  int owner = -1, passer = -1, provider = -1, receiver = -1, shooter = -1, assist = -1;
+
+  template<class State> void process(State* s) {
+    for (auto& p : players) p.process(s);
+    for (int* n : {&controlled[0], &controlled[1], &losses[0], &losses[1],
+                   &live, &contested, &loose, &releaseTick, &owner, &passer, &provider,
+                   &receiver, &shooter, &assist}) s->process(*n);
+    for (int actor : {passer, provider, receiver, shooter, assist})
+      require(actor >= -1 && actor < 2 * max_squad, "invalid saved possession actor");
+    require(owner >= -1 && owner < 2, "invalid saved possession team");
+  }
+
+  void control(int actor) {
+    int side = team(actor);
+    if (owner == side) controlled[side] += loose;
+    else {
+      contested += loose;
+      if (owner >= 0 && shooter < 0) ++losses[owner];
+    }
+    loose = 0;
+    owner = side;
+    if (actor != receiver) provider = receiver = -1;
+    if (passer >= 0) {
+      if (team(passer) == side && actor != passer) {
+        ++players[passer].completed;
+        provider = passer;
+        receiver = actor;
+      } else ++players[passer].failed;
+      passer = -1;
+    }
+    shooter = assist = -1;
+  }
+
+  // Called after the referee has processed the contact, including offside.
+  void contact(int actor, const char* kind, int tick) {
+    auto& p = players[actor];
+    if (p.lastTouchTick == tick) return;
+    p.lastTouchTick = tick;
+    ++p.touches;
+    if (!std::strcmp(kind, "Pass")) {
+      control(actor);
+      ++p.attempts;
+      releaseTick = tick;
+      passer = actor;
+      provider = receiver = -1;
+    } else if (!std::strcmp(kind, "Shot")) {
+      control(actor);
+      releaseTick = tick;
+      shooter = actor;
+      if (receiver == actor && provider >= 0) {
+        assist = provider;
+        ++players[provider].keyPasses;
+      }
+      provider = receiver = -1;
+    }
+  }
+
+  // One 10 ms open-play physics interval. Stale possession after a kick
+  // cannot complete a pass or cancel the shot that just left the foot.
+  void step(int actor) {
+    ++live;
+    if (actor < 0 || ((actor == passer || actor == shooter) && players[actor].lastTouchTick <= releaseTick)) {
+      ++loose;
+      return;
+    }
+    control(actor);
+    ++controlled[team(actor)];
+  }
+
+  void goal(int scorer) {
+    if (scorer >= 0 && shooter == scorer && assist >= 0) ++players[assist].assists;
+    end(false);
+  }
+
+  void end(bool out) {
+    if (passer >= 0) {
+      if (out) ++players[passer].failed;
+      else ++players[passer].unresolved;
+    }
+    contested += loose;
+    loose = 0;
+    owner = passer = provider = receiver = shooter = assist = -1;
+  }
+};
+}  // namespace manager

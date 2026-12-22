@@ -92,7 +92,7 @@ static const char* Phase(e_MatchPhase phase) {
 static bp::dict Status(Match* m, bool diagnostic = false) {
   bp::dict out;
   auto phase = m->GetMatchPhase();
-  out["protocol"] = 2;
+  out["protocol"] = 3;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -164,17 +164,46 @@ static bp::tuple EventTuple(const Event& e, int sequence) {
   return bp::make_tuple(e.kind, e.side, e.actor, e.other, e.ms, e.tick, sequence);
 }
 
+static bp::dict PassingRow(const Passing& p) {
+  require(p.attempts == p.completed + p.failed + p.unresolved &&
+          p.assists <= p.keyPasses && p.keyPasses <= p.completed, "invalid passing totals");
+  bp::dict row;
+  row["touches"] = p.touches;
+  row["attempts"] = p.attempts;
+  row["completed"] = p.completed;
+  row["failed"] = p.failed;
+  row["unresolved"] = p.unresolved;
+  row["keyPasses"] = p.keyPasses;
+  row["assists"] = p.assists;
+  return row;
+}
+
+static bp::dict DisciplineRow(const Discipline& d) {
+  bp::dict row;
+  row["foulsCommitted"] = d.fouls;
+  row["yellowCards"] = d.yellows;
+  row["straightReds"] = d.straightReds;
+  row["dismissals"] = d.dismissals;
+  row["offsides"] = d.offsides;
+  return row;
+}
+
 static bp::dict Report(Match* m) {
   require(GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
           m->GetMatchPhase() == e_MatchPhase_FullTime, "no final report");
   bp::dict report, coverage;
   bp::list teams, people, timeline;
-  report["schemaVersion"] = 1;
-  report["rulesVersion"] = 1;
+  const auto& play = m->possession;
+  require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
+  const RefereeReport decisions(m->timeline);
+  report["schemaVersion"] = 2;
+  report["rulesVersion"] = 2;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {
     const auto& totals = m->totals[side];
+    Discipline discipline;
+    Passing passing;
     int goals = 0, shots = 0;
     for (auto& p : m->GetTeam(side)->GetSquad()) {
       const auto& a = p->appearance;
@@ -185,6 +214,13 @@ static bp::dict Report(Match* m) {
       row["goals"] = a.goals;
       row["shots"] = a.shots;
       row["playedMs"] = a.duration(m->GetMatchTime_ms());
+      auto personal = decisions.players[side][p->squadIndex];
+      personal.dismissals = a.dismissed ? 1 : 0;
+      row["discipline"] = DisciplineRow(personal);
+      discipline.add(personal);
+      const auto& passes = play.players[Possession::id(side, p->squadIndex)];
+      row["passing"] = PassingRow(passes);
+      passing.add(passes);
       people.append(row);
       goals += a.goals;
       shots += a.shots;
@@ -194,6 +230,11 @@ static bp::dict Report(Match* m) {
     bp::dict row;
     row["side"] = side;
     row["shots"] = shots;
+    row["discipline"] = DisciplineRow(discipline);
+    row["cornersAwarded"] = decisions.corners[side];
+    row["passing"] = PassingRow(passing);
+    row["controlledMs"] = play.controlled[side] * 10;
+    row["openPlayTurnovers"] = play.losses[side];
     row["ownGoalsFor"] = totals.ownGoalsFor;
     row["uncreditedGoals"] = totals.uncredited;
     row["attribution"] = totals.uncredited ? "partial" : "complete";
@@ -201,9 +242,16 @@ static bp::dict Report(Match* m) {
   }
   for (int i = 0; i < int(m->timeline.size()); ++i)
     timeline.append(EventTuple(m->timeline[i], i));
+  for (const char* metric : {"foulsCommitted", "yellowCards", "straightReds", "dismissals",
+                             "offsides", "cornersAwarded"})
+    coverage[metric] = "complete";
   coverage["goals"] = "complete";
   coverage["shots"] = "complete";
   coverage["shotsOnTarget"] = "notCollected";
+  report["contestedMs"] = play.contested * 10;
+  report["openPlayMs"] = play.live * 10;
+  for (const char* metric : {"touches", "passes", "keyPasses", "assists", "possession", "openPlayTurnovers"})
+    coverage[metric] = "partial";
   report["teams"] = teams;
   report["players"] = people;
   report["events"] = timeline;

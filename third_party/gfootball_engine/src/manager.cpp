@@ -117,6 +117,7 @@ void Match::ProcessManagerState(EnvState* state) {
   state->process(windowSerial);
   state->process(referee->prepared);
   state->process(delivered);
+  possession.process(state);
   int count = timeline.size();
   state->process(count);
   require(delivered >= 0 && delivered <= count && count <= 200000, "bad manager timeline");
@@ -172,6 +173,7 @@ void Match::ManagerBoundary(bool stopAtRestart) {
     }
   }
   if (matchTime_ms >= end) {
+    possession.end(false);
     matchTime_ms = end;
     if (first) {
       for (int i = 0; i < 2; ++i) halfScore[i] = GetScore(i);
@@ -196,6 +198,21 @@ void GameEnv::ManagerTick() {
   Match* m = context->gameTask->GetMatch();
   ++m->physicsTick;
   context->gameTask->ProcessPhase();
+  if (scenario_config.collectStats) {
+    if (!m->IsInPlay() || m->IsGoalScored()) {
+      const auto& b = m->GetReferee()->GetBuffer();
+      const bool out = b.active && (b.desiredSetPiece == e_GameMode_ThrowIn ||
+          b.desiredSetPiece == e_GameMode_Corner || b.desiredSetPiece == e_GameMode_GoalKick);
+      m->possession.end(out);
+    } else if (!m->IsInSetPiece()) {
+      auto* p = m->GetBallRetainer();
+      if (!p && m->GetLastTouchTeamID() >= 0) {
+        auto* last = m->GetLastTouchPlayer();
+        if (last && last->IsActive() && last->HasPossession()) p = last;
+      }
+      m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1);
+    }
+  }
   if (++m->frameTicks == GetGameConfig().physics_steps_per_frame) {
     m->frameTicks = 0;
     if (m->IsInPlay()) {
@@ -224,8 +241,11 @@ void Match::RecordShot(Player* actor) {
 }
 
 void Match::RecordGoal(bool own) {
-  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats)
+  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats) {
     totals[lastGoalTeam->GetID()].goal(lastGoalScorer ? &lastGoalScorer->appearance : nullptr, own);
+    possession.goal(!own && lastGoalScorer ?
+        manager::Possession::id(lastGoalTeam->GetID(), lastGoalScorer->squadIndex) : -1);
+  }
 }
 
 void manager::Apply(Match* m, Change (&change)[2]) {

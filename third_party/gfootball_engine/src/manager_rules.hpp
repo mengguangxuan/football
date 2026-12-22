@@ -29,6 +29,40 @@ inline void require(bool ok, const char* message) {
   if (!ok) throw std::invalid_argument(message);
 }
 
+// Derived at full time. The native card counter encodes sanctions, not card counts.
+struct Discipline {
+  int fouls = 0, yellows = 0, straightReds = 0, dismissals = 0, offsides = 0;
+
+  void add(const Discipline& p) {
+    fouls += p.fouls;
+    yellows += p.yellows;
+    straightReds += p.straightReds;
+    dismissals += p.dismissals;
+    offsides += p.offsides;
+  }
+};
+
+struct RefereeReport {
+  std::array<int, 2> corners{};
+  std::array<std::array<Discipline, max_squad>, 2> players{};
+
+  explicit RefereeReport(const std::vector<Event>& events) {
+    for (const auto& e : events) {
+      if (e.kind == "CornerAwarded") {
+        require(e.side >= 0 && e.side < 2 && e.actor == -1, "invalid corner");
+        ++corners[e.side];
+      } else if (e.kind == "Foul" || e.kind == "Yellow" || e.kind == "Red" || e.kind == "Offside") {
+        require(e.side >= 0 && e.side < 2 && e.actor >= 0 && e.actor < max_squad, "invalid referee event");
+        auto& tally = players[e.side][e.actor];
+        if (e.kind == "Foul") ++tally.fouls;
+        else if (e.kind == "Yellow") ++tally.yellows;
+        else if (e.kind == "Red") ++tally.straightReds;
+        else ++tally.offsides;
+      }
+    }
+  }
+};
+
 inline float attribute(double value) {
   require(std::isfinite(value) && value >= 0.01 && value <= 1, "invalid ability");
   return static_cast<float>(value);
@@ -90,3 +124,5 @@ struct Totals {
   }
 };
 }  // namespace manager
+
+#include "manager_possession.hpp"

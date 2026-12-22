@@ -66,6 +66,7 @@ class Match {
     int windowId = 0, windowSerial = 0;
     int halfScore[2] = {};
     manager::Totals totals[2];
+    manager::Possession possession;
     std::vector<manager::Event> timeline;
     int delivered = 0;
     void ManagerBoundary(bool stopAtRestart);
