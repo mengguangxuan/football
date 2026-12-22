@@ -1,3 +1,42 @@
+## Native match statistics and manager mode
+
+This fork of [Google Research Football](https://github.com/google-research/football)
+adds resumable manager matches and native match reports for
+[Football_club](https://github.com/mengguangxuan/Football_club).
+The original GRF documentation follows below.
+
+Statistics use engine contacts, referee decisions and committed physics steps.
+They work with replay recording disabled. Manager matches keep the squad,
+substitutions, pending actions and counters across saves. Player statistics
+follow squad registration indices through lineup changes.
+
+| Engine source | Responsibility |
+| --- | --- |
+| [Manager mode](third_party/gfootball_engine/src/manager.cpp) | Match phases, stoppages, substitutions and snapshot state |
+| [Possession](third_party/gfootball_engine/src/manager_possession.hpp) | Pass outcomes, key passes, assists and control time |
+| [Shots](third_party/gfootball_engine/src/manager_shots.hpp) | Shots on target, woodwork, blocks and saves |
+| [Defense](third_party/gfootball_engine/src/manager_defense.hpp) | Ground duels, tackles, interceptions and emergency clearances |
+| [Report bindings](third_party/gfootball_engine/src/manager_bindings.hpp) | Player rows, team totals, events and coverage |
+
+Run the standalone C++ rule tests from this repository's root with a C++14 compiler.
+
+```sh
+g++ -std=c++14 -Wall -Wextra -Werror third_party/gfootball_engine/src/tests/rules.cpp -o /tmp/grf-rules
+/tmp/grf-rules
+```
+
+For a complete match, follow the [Linux build and integration tests](https://github.com/mengguangxuan/Football_club/blob/main/docs/grf-manager-status.md).
+The [Python adapter](https://github.com/mengguangxuan/Football_club/blob/main/backend/tools/grf_manager.py)
+configures both squads and enables manager mode. With statistics enabled,
+call `GameEnv.manager_report()` after `FullTime`. Read the report's `coverage`
+and unresolved counts before comparing teams. Some metrics cover only a
+subset of play, including ground duels and clearances from the penalty area.
+
+The fork starts at upstream commit [3d9e754](https://github.com/google-research/football/commit/3d9e754720a95621bba6475c4d3b0d56fe919014).
+The first nine engine commits link back to their original changes in Football_club.
+
+---
+
 # Google Research Football
 
 This repository contains an RL environment based on open-source game Gameplay
