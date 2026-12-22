@@ -1,6 +1,7 @@
 // Included only by ai.cpp. Keep Boost.Python out of the simulation.
 #pragma once
 #include "manager_change.hpp"
+#include "manager_report_check.hpp"
 #include "onthepitch/teamAIcontroller.hpp"
 
 namespace manager {
@@ -337,7 +338,11 @@ static bp::dict Report(Match* m) {
   bp::dict report, coverage;
   bp::list teams, people, timeline;
   const auto& play = m->possession;
-  require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
+  ReportCheck check{play, m->shots, m->spatial, m->timeline, int(m->GetMatchTime_ms()), m->physicsTick};
+  for (int side : {0, 1})
+    for (const auto& p : m->GetTeam(side)->GetSquad())
+      check.roster[Possession::id(side, p->squadIndex)] = p->appearance;
+  check.verify(m->totals);
   const RefereeReport decisions(m->timeline);
   report["schemaVersion"] = 8;
   report["rulesVersion"] = 11;

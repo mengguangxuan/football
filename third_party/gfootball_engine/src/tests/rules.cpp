@@ -1,4 +1,4 @@
-#include "../manager_rules.hpp"
+#include "../manager_report_check.hpp"
 #include <cassert>
 #include <limits>
 using namespace manager;
@@ -553,7 +553,53 @@ void spatialRules() {
   assert(attempt.nearby && attempt.third(0) == 2 && attempt.third(1) == 0);
 }
 
+void reportRules() {
+  Possession play;
+  ShotTracker shots;
+  std::array<SpatialHalf, 2> space{};
+  std::vector<Event> events{{"Shot", 0, 0, -1, 10, 1}, {"Goal", 0, 0, -1, 20, 2}};
+  Totals totals[2];
+  ReportCheck check{play, shots, space, events, 30, 3};
+  check.roster[0] = {0, 30, false, 1, 1};
+  check.roster[1].entered = 0;
+  check.roster[max_squad].entered = 0;
+  BallSample start{40000, 0, 10, 1}, finish{55000, 0, 20, 2};
+  shots.attempts[0].push_back({0, 0, ShotAttempt::Goal, 0, 0, start});
+  shots.players[0].onTarget = shots.players[0].insideBox = 1;
+  auto& m = play.movement[0];
+  m.phases.push_back({start, finish, 0, 1, 1, 0});
+  auto verify = [&] { check.verify(totals); };
+  verify();
+  rejects([&] { shots.players[0].insideBox = 0; verify(); });
+  shots.players[0].insideBox = 1;
+  rejects([&] { m.phases[0].goal = 0; verify(); });
+  m.phases[0].goal = 1;
+  rejects([&] { shots.attempts[0][0].phase = 1; verify(); });
+  shots.attempts[0][0].phase = 0;
+  rejects([&] { space[0].players[0].heat[0] = 1; verify(); });
+  space[0].players[0].heat[0] = 0;
+  rejects([&] { space[0].players[0].run.sprints = 1; verify(); });
+  space[0].players[0].run.sprints = 0;
+  rejects([&] { play.defense.players[0].won = 1; verify(); });
+  play.defense.players[0].won = 0;
+  rejects([&] { events.push_back({"Foul", 1, 3, -1, 30, 3}); verify(); });
+  events.pop_back();
+  auto& pass = play.players[1];
+  pass.touches = pass.attempts = pass.failed = 1;
+  m.passes.push_back({1, -1, PassAttempt::OpponentControl, start, finish});
+  rejects(verify);
+  play.movement[1].phases.push_back({finish, finish, 1});
+  m.turnovers.push_back({1, 0, Turnover::FailedPass, start, finish, 0});
+  verify();
+  rejects([&] { m.turnovers[0].opponentPhase = 1; verify(); });
+  m.turnovers[0].opponentPhase = 0;
+  rejects([&] { check.roster[1].entered = 11; verify(); });
+  check.roster[1].entered = 0;
+  rejects([&] { ++pass.completed; verify(); });
+}
+
 int main() {
+  reportRules();
   spatialRules();
   movementRules();
   defenseRules();
