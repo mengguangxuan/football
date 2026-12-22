@@ -220,7 +220,7 @@ void GameEnv::ManagerTick() {
       }
       auto& defense = m->possession.defense;
       if (m->GetReferee()->PendingAdvantage()) defense.stop();
-      const auto ball = m->GetBall()->Predict(0);
+      const auto ball = m->GetBall()->GetCommittedPosition();
       m->possession.current = manager::BallSample::capture(ball.coords[0], ball.coords[1],
           m->isBallMirrored(), m->GetMatchTime_ms(), m->physicsTick);
       m->possession.step(p ? manager::Possession::id(p->GetTeamID(), p->squadIndex) : -1,

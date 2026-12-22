@@ -14,6 +14,7 @@ follow squad registration indices through lineup changes.
 | --- | --- |
 | [Manager mode](third_party/gfootball_engine/src/manager.cpp) | Match phases, stoppages, substitutions and snapshot state |
 | [Possession](third_party/gfootball_engine/src/manager_possession.hpp) | Pass outcomes, key passes, assists and control time |
+| [Ball movement](third_party/gfootball_engine/src/manager_movement.hpp) | Pass locations, directed networks, progression, turnovers and recovery locations |
 | [Shots](third_party/gfootball_engine/src/manager_shots.hpp) | Shots on target, woodwork, blocks and saves |
 | [Defense](third_party/gfootball_engine/src/manager_defense.hpp) | Ground duels, tackles, interceptions and emergency clearances |
 | [Report bindings](third_party/gfootball_engine/src/manager_bindings.hpp) | Player rows, team totals, events and coverage |
@@ -31,6 +32,12 @@ configures both squads and enables manager mode. With statistics enabled,
 call `GameEnv.manager_report()` after `FullTime`. Read the report's `coverage`
 and unresolved counts before comparing teams. Some metrics cover only a
 subset of play, including ground duels and clearances from the penalty area.
+
+Each team reports its own pass attempts, completed passing links and losses
+under `movement`. Positions are in metres from midfield with the home side
+attacking toward positive x. Only a confirmed control produces a pass endpoint.
+A progressive pass gains at least 10 metres toward the attacking goal.
+The player who regains control can differ from the player who cut out a pass.
 
 The fork starts at upstream commit [3d9e754](https://github.com/google-research/football/commit/3d9e754720a95621bba6475c4d3b0d56fe919014).
 The first nine engine commits link back to their original changes in Football_club.
