@@ -253,6 +253,11 @@ void GameEnv::ManagerTick() {
       if (defense.challenger >= 0) {
         const int id = defense.challenger;
         auto* player = m->GetTeam(manager::Possession::team(id))->GetSquad().at(id % manager::max_squad).get();
+        const int other = defense.opponent;
+        auto* carrier = m->GetTeam(manager::Possession::team(other))->GetSquad().at(other % manager::max_squad).get();
+        const auto from = carrier->GetPitchPosition();
+        const auto to = player->GetPitchPosition();
+        defense.positions(from.coords[0], to.coords[0], from.coords[1] - to.coords[1]);
         const auto action = player->GetCurrentFunctionType();
         active = action == e_FunctionType_Sliding || action == e_FunctionType_Interfere;
       }
@@ -290,9 +295,13 @@ void Match::RecordShot(Player* actor) {
     ++actor->appearance.shots;
     const int side = actor->GetTeamID();
     const int direction = (side == 0 ? 1 : -1) * (isBallMirrored() ? -1 : 1);
+    const auto ball = GetBall()->GetCommittedPosition();
+    const auto at = manager::BallSample::capture(ball.coords[0], ball.coords[1],
+        isBallMirrored(), GetMatchTime_ms(), physicsTick);
     shots.begin(manager::Possession::id(side, actor->squadIndex),
                 manager::clearTarget([this](int t) { return GetBall()->Predict(t); },
-                                     ballPredictionSize_ms, direction, pitchHalfW, lineHalfW));
+                                     ballPredictionSize_ms, direction, pitchHalfW, lineHalfW),
+                at.box(side));
   }
 }
 

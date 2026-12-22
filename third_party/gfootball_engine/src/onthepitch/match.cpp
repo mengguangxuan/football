@@ -1776,6 +1776,15 @@ void Match::CheckBallCollisions() {
     ball->Touch(resultVector);
     ball->SetRotation(boostrandom(-30, 30), boostrandom(-30, 30),
                       boostrandom(-30, 30), 0.5f * bias);
+    if (shots.shooter >= 0 && shots.contact == manager::ShotTracker::Block) {
+      const int direction = (manager::Possession::team(shots.shooter) == 0 ? 1 : -1) *
+                            (isBallMirrored() ? -1 : 1);
+      const auto at = ball->GetCommittedPosition();
+      shots.rebound(direction * at.coords[0], at.coords[1], at.coords[2],
+                    direction * resultVector.coords[0],
+                    manager::clearTarget([this](int t) { return ball->Predict(t); },
+                                         ballPredictionSize_ms, direction, pitchHalfW, lineHalfW));
+    }
     lastBodyBallCollisionTime_ms = actualTime_ms;
   }
 }

@@ -106,7 +106,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 9;
+  out["protocol"] = 10;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -183,6 +183,10 @@ static bp::dict DefenseRow(const Defense& p) {
   row["tackles"] = p.tackles;
   row["interceptions"] = p.interceptions;
   row["clearances"] = p.clearances;
+  row["aerialWon"] = p.aerialWon;
+  row["aerialLost"] = p.aerialLost;
+  row["takeOnsWon"] = p.takeOnsWon;
+  row["dribbledPast"] = p.dribbledPast;
   row["won"] = p.won;
   row["lost"] = p.lost;
   row["unresolved"] = p.unresolved;
@@ -193,6 +197,9 @@ static bp::dict ShootingRow(const Shooting& p) {
   bp::dict row;
   row["onTarget"] = p.onTarget;
   row["offTarget"] = p.offTarget;
+  row["insideBox"] = p.insideBox;
+  row["multiDefender"] = p.multiDefender;
+  row["goalLineBlocks"] = p.goalLineBlocks;
   row["blocked"] = p.blocked;
   row["unresolved"] = p.unresolved;
   row["woodwork"] = p.woodwork;
@@ -296,8 +303,8 @@ static bp::dict Report(Match* m) {
   const auto& play = m->possession;
   require(play.controlled[0] + play.controlled[1] + play.contested == play.live, "invalid possession time");
   const RefereeReport decisions(m->timeline);
-  report["schemaVersion"] = 6;
-  report["rulesVersion"] = 8;
+  report["schemaVersion"] = 7;
+  report["rulesVersion"] = 9;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {
@@ -364,11 +371,11 @@ static bp::dict Report(Match* m) {
   for (int i = 0; i < int(m->timeline.size()); ++i)
     timeline.append(EventTuple(m->timeline[i], i));
   for (const char* metric : {"foulsCommitted", "yellowCards", "straightReds", "dismissals",
-                             "offsides", "cornersAwarded"})
+                             "offsides", "cornersAwarded", "insideBox"})
     coverage[metric] = "complete";
   coverage["goals"] = "complete";
   coverage["shots"] = "complete";
-  for (const char* metric : {"shotsOnTarget", "woodwork", "blocks", "saves",
+  for (const char* metric : {"aerialDuels", "takeOns", "multiDefender", "goalLineBlocks", "shotsOnTarget", "woodwork", "blocks", "saves",
                              "tackles", "interceptions", "clearances", "duels"})
     coverage[metric] = "partial";
   report["contestedMs"] = play.contested * 10;

@@ -240,6 +240,75 @@ void shotRules() {
   assert(match.players[keeper].held == 1 && match.players[keeper].parried == 1);
 }
 
+void interventionRules() {
+  const int a = Possession::id(0, 8), b = Possession::id(1, 6), k = Possession::id(1, 0);
+  using S = ShotTracker;
+  S game;
+  game.begin(a, true, true);
+  game.intervene(b, S::Block);
+  game.rebound(54.1f, 1, 1, -3, false);
+  game.finish(true);
+  assert(game.players[a].insideBox == 1 && game.players[b].goalLineBlocks == 1);
+  for (float x : {53.99f, 55.1f}) {
+    game.begin(a, true);
+    game.intervene(b, S::Block);
+    game.rebound(x, 0, 1, -2, false);
+    game.finish(false);
+  }
+  assert(game.players[b].goalLineBlocks == 1 && game.players[b].blocks == 3);
+  game.begin(a, true);
+  game.intervene(b, S::Block);
+  game.rebound(54, 0, 1, 2, true);
+  Snapshot saved;
+  game.process(&saved);
+  saved.reading = true;
+  S loaded;
+  loaded.process(&saved);
+  loaded.intervene(k, S::Parry);
+  loaded.intervene(k, S::Hold);
+  loaded.finish(false);
+  assert(loaded.players[k].held == 1 && !loaded.players[k].parried);
+  assert(loaded.players[a].multiDefender == 1 && loaded.players[a].onTarget == 1);
+  assert(loaded.players[b].blocks == 3);
+  game.goal(a);
+  assert(game.players[a].onTarget == 1 && game.players[b].goalLineBlocks == 1);
+  game.begin(a, true);
+  game.intervene(b, S::Block);
+  game.intervene(k, S::Parry);
+  game.finish(false);
+  assert(game.players[a].unresolved == 1 && game.players[a].multiDefender == 1);
+}
+
+void contestRules() {
+  using D = DefenseTracker;
+  for (int side : {0, 1}) {
+    int a = Possession::id(side, 4), b = Possession::id(1 - side, 9);
+    int d = side == 0 ? 1 : -1;
+    D game;
+    game.control(a);
+    game.start(b);
+    game.positions(0, d, 1);
+    game.advance(0, 0, 55, true, a);
+    game.aerial(a, b, 33);
+    Snapshot saved;
+    game.process(&saved);
+    D loaded;
+    saved.reading = true;
+    loaded.process(&saved);
+    loaded.aerial(b, a, 35);
+    loaded.positions(2*d, d, 0);
+    loaded.advance(0, 0, 55, false, a);
+    assert(loaded.players[a].takeOnsWon == 1 && loaded.players[b].dribbledPast == 1);
+    assert(loaded.players[a].aerialWon == 1 && loaded.players[b].aerialLost == 1 &&
+           !loaded.players[b].aerialWon);
+    game.positions(0, -d, 0);
+    game.advance(0, 0, 55, false, a);
+    assert(game.players[a].won == 1 && !game.players[a].takeOnsWon);
+  }
+  assert(D::contests(2, 1.5f, -10) && !D::contests(2.1f, 2, 0));
+  assert(!D::contests(1, 1.4f, 0) && !D::contests(1, 2, 11));
+}
+
 void defenseRules() {
   const int a = Possession::id(0, 7), b = Possession::id(1, 5), c = Possession::id(1, 6);
   using D = DefenseTracker;
@@ -443,6 +512,8 @@ int main() {
   movementRules();
   defenseRules();
   shotRules();
+  interventionRules();
+  contestRules();
   possessionRules();
   contestedPass();
   interruptedControl();

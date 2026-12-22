@@ -5,11 +5,12 @@
 namespace manager {
 struct Shooting {
   int onTarget = 0, offTarget = 0, blocked = 0, unresolved = 0;
+  int insideBox = 0, multiDefender = 0, goalLineBlocks = 0;
   int woodwork = 0, blocks = 0, held = 0, parried = 0;
 
   template<class State> void process(State* s) {
     for (int* n : {&onTarget, &offTarget, &blocked, &unresolved,
-                   &woodwork, &blocks, &held, &parried}) s->process(*n);
+                   &insideBox, &multiDefender, &goalLineBlocks, &woodwork, &blocks, &held, &parried}) s->process(*n);
   }
 
   void add(const Shooting& p) {
@@ -17,6 +18,9 @@ struct Shooting {
     offTarget += p.offTarget;
     blocked += p.blocked;
     unresolved += p.unresolved;
+    insideBox += p.insideBox;
+    multiDefender += p.multiDefender;
+    goalLineBlocks += p.goalLineBlocks;
     woodwork += p.woodwork;
     blocks += p.blocks;
     held += p.held;
@@ -50,20 +54,24 @@ bool clearTarget(Predict predict, int horizon, int direction, float pitch, float
 struct ShotTracker {
   enum Contact { None, Block, Hold, Parry, Uncertain };
   std::array<Shooting, 2 * max_squad> players{};
+  int firstOpponent = -1, multiple = 0, redirectedOnTarget = 0, lineBlock = 0;
   int shooter = -1, defender = -1, contact = None, projected = 0, frame = 0;
 
   template<class State> void process(State* s) {
     for (auto& p : players) p.process(s);
-    for (int* n : {&shooter, &defender, &contact, &projected, &frame}) s->process(*n);
-    for (int actor : {shooter, defender})
+    for (int* n : {&shooter, &defender, &contact, &projected, &frame, &firstOpponent, &multiple, &redirectedOnTarget, &lineBlock}) s->process(*n);
+    for (int actor : {shooter, defender, firstOpponent})
       require(actor >= -1 && actor < 2 * max_squad, "invalid shot actor");
     require(contact >= None && contact <= Uncertain &&
             (contact == None || defender >= 0), "invalid shot contact");
   }
 
-  void begin(int actor, bool target) {
+  void begin(int actor, bool target, bool inside = false) {
     finish(false);
     shooter = actor;
+    players[actor].insideBox += inside;
+    firstOpponent = -1;
+    multiple = redirectedOnTarget = lineBlock = 0;
     defender = -1;
     contact = None;
     projected = target;
@@ -79,11 +87,28 @@ struct ShotTracker {
 
   void intervene(int actor, Contact action) {
     if (shooter < 0) return;
-    if (contact == None) {
+    const bool opponent = Possession::team(actor) != Possession::team(shooter);
+    if (opponent && firstOpponent < 0) firstOpponent = actor;
+    if (opponent && actor != firstOpponent && !multiple) {
+      ++players[shooter].multiDefender;
+      multiple = 1;
+    }
+    if (contact == None || redirectedOnTarget) {
       defender = actor;
-      contact = Possession::team(actor) == Possession::team(shooter) || frame
-          ? Uncertain : action;
+      contact = !opponent || frame ? Uncertain : action;
+      lineBlock = redirectedOnTarget = 0;
+    } else if (actor == defender && contact == Parry && action == Hold) {
+      contact = Hold;
     } else if (actor != defender || action != contact) contact = Uncertain;
+  }
+
+  // Called once after all body collisions in the step, with the final
+  // rebound velocity and recomputed flight. Never split a shared impact.
+  void rebound(float forwardX, float y, float z, float forwardVelocity, bool stillOnTarget) {
+    if (shooter < 0 || !projected || frame || contact != Block) return;
+    redirectedOnTarget = stillOnTarget;
+    lineBlock = !stillOnTarget && forwardVelocity < 0 && forwardX >= 54 && forwardX <= 55 &&
+                std::abs(y) < 3.52f && z >= 0 && z < 2.32f;
   }
 
   void goal(int scorer) {
@@ -106,9 +131,10 @@ struct ShotTracker {
       ++shot.onTarget;
       if (contact == Hold) ++players[defender].held;
       else ++players[defender].parried;
-    } else if (projected && contact == Block) {
+    } else if (projected && contact == Block && !redirectedOnTarget) {
       ++shot.blocked;
       ++players[defender].blocks;
+      players[defender].goalLineBlocks += lineBlock;
     } else if (contact == None && (out || frame)) ++shot.offTarget;
     else ++shot.unresolved;
     shooter = -1;

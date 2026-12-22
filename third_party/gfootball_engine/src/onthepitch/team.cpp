@@ -282,6 +282,23 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
     }
     match->possession.current = manager::BallSample::capture(ball.coords[0], ball.coords[1],
         match->isBallMirrored(), match->GetMatchTime_ms(), match->physicsTick);
+    if (touchType == e_TouchType_Intentional_Nonkicked && ball.coords[2] >= 1.5f &&
+        player->GetFormationEntry().role != e_PlayerRole_GK && !match->IsInSetPiece() &&
+        !match->GetReferee()->PendingAdvantage()) {
+      int rival = -1;
+      const auto& at = match->possession.current;
+      for (auto* other : match->GetTeam(1 - GetID())->GetAllPlayers()) {
+        if (!other->IsActive() || other->GetFormationEntry().role == e_PlayerRole_GK ||
+            !other->TouchAnim()) continue;
+        const auto pos = other->GetPitchPosition();
+        const auto distance = std::hypot(pos.coords[0] - at.x / 1000.0, pos.coords[1] - at.y / 1000.0);
+        if (!Defense::contests(distance, other->GetTouchPos().coords[2],
+                               other->GetTouchFrame() - other->GetCurrentFrame())) continue;
+        if (rival >= 0) { rival = -1; break; }
+        rival = manager::Possession::id(1 - GetID(), other->squadIndex);
+      }
+      match->possession.defense.aerial(actor, rival, match->physicsTick);
+    }
     bool nearby = false;
     if (!strcmp(kind, "Pass")) {
       const auto& at = match->possession.current;
