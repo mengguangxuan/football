@@ -342,19 +342,16 @@ static bp::dict Report(Match* m) {
   for (int side : {0, 1})
     for (const auto& p : m->GetTeam(side)->GetSquad())
       check.roster[Possession::id(side, p->squadIndex)] = p->appearance;
-  check.verify(m->totals);
+  const auto verified = check.verify(m->totals);
   const RefereeReport decisions(m->timeline);
-  report["schemaVersion"] = 8;
+  report["schemaVersion"] = 9;
   report["rulesVersion"] = 11;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
   for (int side : {0, 1}) {
     const auto& totals = m->totals[side];
     Discipline discipline;
-    Passing passing;
-    Shooting shooting;
-    Defense defense;
-    int goals = 0, shots = 0;
+    const auto& team = verified[side];
     for (auto& p : m->GetTeam(side)->GetSquad()) {
       const auto& a = p->appearance;
       if (a.entered < 0) continue;
@@ -374,32 +371,25 @@ static bp::dict Report(Match* m) {
       const int id = Possession::id(side, p->squadIndex);
       row["spatial"] = Halves(PlayerSpaceRow(m->spatial[0].players[id]),
                               PlayerSpaceRow(m->spatial[1].players[id]));
-      passing.add(passes);
       const auto& attempts = m->shots.players[Possession::id(side, p->squadIndex)];
-      require(attempts.onTarget + attempts.offTarget + attempts.blocked + attempts.unresolved == a.shots,
-              "shot attribution mismatch");
       row["shooting"] = ShootingRow(attempts);
-      shooting.add(attempts);
       const auto& actions = play.defense.players[Possession::id(side, p->squadIndex)];
       row["defense"] = DefenseRow(actions);
-      defense.add(actions);
       people.append(row);
-      goals += a.goals;
-      shots += a.shots;
     }
-    require(goals + totals.ownGoalsFor + totals.uncredited == m->GetScore(side),
+    require(team.goals + totals.ownGoalsFor + totals.uncredited == m->GetScore(side),
             "goal attribution mismatch");
     bp::dict row;
     row["side"] = side;
-    row["shots"] = shots;
+    row["shots"] = team.shots;
     row["discipline"] = DisciplineRow(discipline);
     row["cornersAwarded"] = decisions.corners[side];
-    row["passing"] = PassingRow(passing);
-    row["shooting"] = ShootingRow(shooting);
-    row["defense"] = DefenseRow(defense);
+    row["passing"] = PassingRow(team.passing);
+    row["shooting"] = ShootingRow(team.shooting);
+    row["defense"] = DefenseRow(team.defense);
     row["controlledMs"] = play.controlled[side] * 10;
     const auto& movement = play.movement[side];
-    require(int(movement.passes.size()) == passing.attempts, "missing pass attempts");
+    require(int(movement.passes.size()) == team.passing.attempts, "missing pass attempts");
     row["openPlayTurnovers"] = int(movement.turnovers.size());
     row["movement"] = MovementRow(play, m->shots, side);
     row["passContext"] = PassContextRow(movement, side);

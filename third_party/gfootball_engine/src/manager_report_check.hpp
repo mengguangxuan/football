@@ -75,7 +75,7 @@ struct ReportCheck {
             "invalid team sample count");
   }
 
-  void movement(int side, const Defense& opponent, int goals, int attempts) const {
+  Passing movement(int side, const Defense& opponent, int goals, int attempts) const {
     const auto& data = play.movement[side];
     const auto& phases = play.movement[1 - side].phases;
     std::array<Passing, max_squad> counts{};
@@ -111,7 +111,8 @@ struct ReportCheck {
               p.forward == c.forward && p.progressive == c.progressive &&
               p.finalThirdEntries == c.finalThirdEntries && p.boxEntries == c.boxEntries,
               "invalid player passing totals");
-      team.add(p);
+      if (roster[Possession::id(side, i)].entered >= 0) team.add(p);
+      else require(!p.touches, "touch for unused player");
     }
     require(team.assists <= goals && team.keyPasses <= attempts &&
             opponent.interceptions <= team.failed, "invalid team passing totals");
@@ -138,6 +139,7 @@ struct ReportCheck {
     for (; next < phases.size(); ++next) require(!phases[next].fromTurnover, "missing turnover");
     require(lost == losses.size() && tackles == opponent.tackles &&
             interceptions == opponent.interceptions, "missing loss or defensive action");
+    return team;
   }
 
   void attack(int side, const Totals& totals, const Shooting& opponent) const {
@@ -209,9 +211,16 @@ struct ReportCheck {
     }
   }
 
-  void verify(const Totals* totals) const {
+  struct Team {
+    Defense defense;
+    Shooting shooting;
+    Passing passing;
+    int goals = 0, shots = 0;
+  };
+
+  std::array<Team, 2> verify(const Totals (&totals)[2]) const {
     require(play.controlled[0] >= 0 && play.controlled[1] >= 0 && play.contested >= 0 &&
-            play.controlled[0] + 0LL + play.controlled[1] + play.contested == play.live,
+            0LL + play.controlled[0] + play.controlled[1] + play.contested == play.live,
             "invalid possession time");
     int lastMs = 0, lastTick = 0;
     for (const auto& e : events) {
@@ -220,15 +229,15 @@ struct ReportCheck {
       lastMs = e.ms;
       lastTick = e.tick;
       if (e.kind == "HalfTime" || e.kind == "FullTime" || e.kind == "CornerAwarded") continue;
+      require(e.side == 0 || e.side == 1, "invalid event side");
       if ((e.kind == "Goal" || e.kind == "OwnGoal") && e.actor == -1) continue;
       const int side = e.kind == "OwnGoal" ? 1 - e.side : e.side;
       require(roster[Possession::id(side, e.actor)].entered >= 0, "event for unused player");
     }
-    Defense defense[2];
-    Shooting shooting[2];
-    int goals[2]{}, attempts[2]{};
+    std::array<Team, 2> teams{};
     for (int side : {0, 1}) {
       positioning(side);
+      auto& team = teams[side];
       for (int i = 0; i < max_squad; ++i) {
         const int id = Possession::id(side, i);
         if (roster[id].entered < 0) continue;
@@ -236,21 +245,23 @@ struct ReportCheck {
         require(d.tackles >= 0 && d.tackles <= d.won && d.interceptions >= 0 &&
                 d.clearances >= 0 && d.lost >= 0 && d.unresolved >= 0 && d.takeOnsWon >= 0 &&
                 d.dribbledPast >= 0 && d.aerialWon >= 0 && d.aerialLost >= 0, "invalid defense");
-        defense[side].add(d);
-        shooting[side].add(shots.players[id]);
-        goals[side] += roster[id].goals;
-        attempts[side] += roster[id].shots;
+        team.defense.add(d);
+        team.shooting.add(shots.players[id]);
+        team.goals += roster[id].goals;
+        team.shots += roster[id].shots;
       }
     }
     for (int side : {0, 1}) {
-      const auto& d = defense[side];
-      const auto& other = defense[1 - side];
+      auto& team = teams[side];
+      const auto& d = team.defense;
+      const auto& other = teams[1 - side].defense;
       require(d.won == other.lost && d.unresolved == other.unresolved &&
               d.takeOnsWon == other.dribbledPast && d.aerialWon == other.aerialLost,
               "asymmetric duels");
-      movement(side, other, goals[side], attempts[side]);
-      attack(side, totals[side], shooting[1 - side]);
+      team.passing = movement(side, other, team.goals, team.shots);
+      attack(side, totals[side], teams[1 - side].shooting);
     }
+    return teams;
   }
 };
 }  // namespace manager
