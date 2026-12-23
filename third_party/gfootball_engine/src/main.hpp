@@ -33,6 +33,7 @@ void DoValidation(int line, const char* file);
 #define DO_VALIDATION ;
 #endif
 
+#include "manager_tactics.hpp"
 #include "ai/ai_keyboard.hpp"
 #include "blunted.hpp"
 
@@ -103,7 +104,7 @@ class GameConfig {
 struct ScenarioConfig {
  public:
   std::vector<std::vector<float>> squads[2];
-  float defenseWidth[2]{}, offenseDepth[2]{};
+  manager::TacticValues tactics[2]{};
   bool ManagerMode() const { return !squads[0].empty(); }
   // Physical time per match-clock second, also used for stamina scaling.
   float managerDurationFactor = 1.0f / 3.0f;

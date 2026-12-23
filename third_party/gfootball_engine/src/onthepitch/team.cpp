@@ -38,7 +38,7 @@ Team::Team(int id, Match *match, TeamData *teamData, float aiDifficulty)
 
   if (GetScenarioConfig().ManagerMode()) {
     const auto& cfg = GetScenarioConfig();
-    ApplyTactics(cfg.defenseWidth[id], cfg.offenseDepth[id], false);
+    ApplyTactics(cfg.tactics[id], false);
   }
 
   teamController = new TeamAIController(this);

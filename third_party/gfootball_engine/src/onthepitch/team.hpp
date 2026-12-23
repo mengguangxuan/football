@@ -18,6 +18,7 @@
 #ifndef _HPP_TEAM
 #define _HPP_TEAM
 
+#include "../manager_tactics.hpp"
 #include "player/player.hpp"
 #include "../data/teamdata.hpp"
 #include "teamAIcontroller.hpp"
@@ -48,7 +49,7 @@ class Team {
     void ApplyLineup(const manager::Lineup& next, int count, bool interval);
     void ProcessLineup(EnvState* state);
     void RefreshSelection();
-    void ApplyTactics(float width, float depth, bool refresh = true);
+    void ApplyTactics(const manager::TacticValues& values, bool refresh = true);
 
     void InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,
                      std::map<Vector3, Vector3> &colorCoords);
@@ -159,7 +160,7 @@ class Team {
 
     std::vector<std::unique_ptr<Player>> squad;
     std::vector<Player*> players;
-    float managerWidth = -1, managerDepth = -1;
+    manager::TacticValues managerTactics{};
 
     boost::intrusive_ptr<Node> teamNode;
     boost::intrusive_ptr<Node> playerNode;

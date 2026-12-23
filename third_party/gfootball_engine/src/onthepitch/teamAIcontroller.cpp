@@ -74,6 +74,11 @@ TeamAIController::TeamAIController(Team *team) : team(team) {
   teamTacticsModMultipliers.Set("position_defense_depth_factor", 0.1f);
   teamTacticsModMultipliers.Set("position_offense_width_factor", 0.1f);
   teamTacticsModMultipliers.Set("position_defense_width_factor", 0.1f);
+  // At neutral input (0.5) keep the original block and midfield positions.
+  teamTacticsModMultipliers.Set("position_offense_ownhalf_factor", 0.1f);
+  teamTacticsModMultipliers.Set("position_defense_ownhalf_factor", 0.1f);
+  teamTacticsModMultipliers.Set("position_offense_midfieldfocus_strength", 0.15f);
+  teamTacticsModMultipliers.Set("position_defense_midfieldfocus_strength", 0.15f);
   teamTacticsModMultipliers.Set("position_offense_midfieldfocus", 0.3f);
   teamTacticsModMultipliers.Set("position_defense_midfieldfocus", 0.3f);
   teamTacticsModMultipliers.Set("position_offense_sidefocus_strength", 0.1f);

@@ -34,13 +34,17 @@ static int integer(bp::object value) {
   return bp::extract<int>(value);
 }
 
-static void ReadTactics(bp::dict tactics, float& width, float& depth) {
-  require(bp::len(tactics) == 2 && tactics.has_key("defenseWidth") &&
-          tactics.has_key("offenseDepth"), "expected width and depth");
-  const double w = number(tactics["defenseWidth"]), d = number(tactics["offenseDepth"]);
-  require(w >= 0 && w <= 1 && d >= 0 && d <= 1, "tactic out of range");
-  width = w;
-  depth = d;
+static TacticValues ReadTactics(bp::dict tactics) {
+  TacticValues values{};
+  require(bp::len(tactics) == static_cast<int>(values.size()), "expected all tactic fields");
+  for (size_t i = 0; i < values.size(); ++i) {
+    const char* field = tacticKeys[i].field;
+    require(tactics.has_key(field), "missing tactic field");
+    const double value = number(tactics[field]);
+    require(value >= 0 && value <= 1, "tactic out of range");
+    values[i] = value;
+  }
+  return values;
 }
 
 // The pitch coordinate remains in start_position for every restart.
@@ -55,9 +59,7 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
                       float durationFactor, bp::list references) {
   require(durationFactor >= 0.05f && durationFactor <= 1.0f / 3.0f,
           "invalid manager duration factor");
-  float width[2], depth[2];
-  ReadTactics(home, width[0], depth[0]);
-  ReadTactics(away, width[1], depth[1]);
+  const TacticValues tactics[] = {ReadTactics(home), ReadTactics(away)};
   require(!key.empty() && key.size() <= 256, "missing roster identity");
   require(cfg.left_team.size() == slots && cfg.right_team.size() == slots,
           "manager mode requires eleven positions");
@@ -90,8 +92,7 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
     auto& formation = side ? cfg.right_team : cfg.left_team;
     for (int i = 0; i < slots; ++i)
       formation[i].position.coords[0] = referenceX[side][i];
-    cfg.defenseWidth[side] = width[side];
-    cfg.offenseDepth[side] = depth[side];
+    cfg.tactics[side] = tactics[side];
   }
   cfg.managerDurationFactor = durationFactor;
   cfg.rosterKey = key;
@@ -126,7 +127,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 13;
+  out["protocol"] = 14;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -146,8 +147,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
       lineup.append(p->IsActive() ? p->squadIndex : -1);
     const auto& user = team->GetTeamData()->GetTactics().userProperties;
     bp::dict tactics;
-    tactics["defenseWidth"] = user.GetReal("position_defense_width_factor");
-    tactics["offenseDepth"] = user.GetReal("position_offense_depth_factor");
+    for (const auto& key : tacticKeys) tactics[key.field] = user.GetReal(key.property);
     row["tactics"] = tactics;
     row["slots"] = lineup;
     row["used"] = team->usedSubs;
@@ -507,7 +507,8 @@ static void Resume(Match* m, int window, bp::list requests) {
     }
     if (req.has_key("tactics")) {
       bp::dict tactics = bp::extract<bp::dict>(req["tactics"]);
-      ReadTactics(tactics, c.width, c.depth);
+      c.tactics = ReadTactics(tactics);
+      c.hasTactics = true;
     }
     int keepers = 0;
     for (int i = 0; i < slots; ++i) {

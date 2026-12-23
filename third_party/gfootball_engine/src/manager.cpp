@@ -40,13 +40,12 @@ void Match::RefreshSelection() {
     designatedPossessionPlayer = teams[first_team]->GetDesignatedTeamPossessionPlayer();
 }
 
-void Team::ApplyTactics(float width, float depth, bool refresh) {
-  if (refresh && managerWidth == width && managerDepth == depth) return;
-  managerWidth = width;
-  managerDepth = depth;
+void Team::ApplyTactics(const manager::TacticValues& values, bool refresh) {
+  if (refresh && managerTactics == values) return;
+  managerTactics = values;
   auto& user = teamData->GetTactics().userProperties;
-  user.Set("position_defense_width_factor", width);
-  user.Set("position_offense_depth_factor", depth);
+  for (size_t i = 0; i < values.size(); ++i)
+    user.Set(manager::tacticKeys[i].property, values[i]);
   if (refresh) teamController->UpdateTactics();
 }
 
@@ -80,10 +79,9 @@ void Team::ApplyLineup(const manager::Lineup& next, int count, bool interval) {
 void Team::ProcessLineup(EnvState* state) {
   auto slots = Slots();
   state->process(usedSubs);
-  state->process(managerWidth);
-  state->process(managerDepth);
+  for (auto& value : managerTactics) state->process(value);
   // Live AI coefficients are restored by TeamAIController::ProcessState.
-  if (state->Load()) ApplyTactics(managerWidth, managerDepth, false);
+  if (state->Load()) ApplyTactics(managerTactics, false);
   for (auto& p : squad) p->ProcessRegistration(state);
   std::array<bool, manager::max_squad> seen{};
   for (int i = 0; i < playerNum; ++i) {
@@ -385,7 +383,7 @@ void manager::Apply(Match* m, Change (&change)[2]) {
     }
     for (size_t i = 0; i < c.formation.size(); ++i)
       team->SetFormationEntry(team->GetAllPlayers()[i], c.formation[i]);
-    if (c.width >= 0) team->ApplyTactics(c.width, c.depth);
+    if (c.hasTactics) team->ApplyTactics(c.tactics);
     auto current = team->Slots();
     for (auto& id : current)
       if (team->GetSquad()[id]->appearance.dismissed) id = -1;

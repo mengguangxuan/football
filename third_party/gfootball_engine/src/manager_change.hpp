@@ -2,6 +2,7 @@
 
 #include "gamedefines.hpp"
 #include "manager_rules.hpp"
+#include "manager_tactics.hpp"
 
 class Match;
 
@@ -11,7 +12,8 @@ struct Change {
   int count = 0;
   bool supplied = false;
   std::vector<FormationEntry> formation;
-  float width = -1, depth = -1;
+  bool hasTactics = false;
+  TacticValues tactics{};
 };
 
 void Apply(Match* match, Change (&change)[2]);
