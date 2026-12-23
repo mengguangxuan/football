@@ -556,7 +556,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec, xRot, yRot, 0.3f * (1.0f - bumpyRideBias));
+        match->GetBall()->Touch(touchVec, xRot, yRot, 0.3f * (1.0f - bumpyRideBias), 1.0f);
         team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental,
             GetScenarioConfig().ManagerMode() ? "Challenge" : "Touch"); // it's not truly accidental, but the resulting direction somewhat is, so goalies may fetch these balls
       }
