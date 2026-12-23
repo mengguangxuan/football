@@ -27,11 +27,9 @@ void DefaultDefenseStrategy::RequestInput(ElizaController *controller,
   bool offensiveComponents = true;
   bool defensiveComponents = true;
   bool laziness = true;
-  Vector3 desiredPosition_static = controller->GetTeam()->GetController()->GetAdaptedFormationPosition(static_cast<Player*>(controller->GetPlayer()), false);
-  Vector3 desiredPosition_dynamic = controller->GetTeam()->GetController()->GetAdaptedFormationPosition(static_cast<Player*>(controller->GetPlayer()), true);
-  float actionDistance = NormalizedClamp(controller->GetPlayer()->GetPosition().GetDistance(controller->GetMatch()->GetDesignatedPossessionPlayer()->GetPosition()), 15.0f, 20.0f);
-  float staticPositionBias = curve(1.0f * actionDistance, 1.0f); // lower values = swap position with other players' formation positions more easily
-  Vector3 desiredPosition = desiredPosition_static * staticPositionBias + desiredPosition_dynamic * (1.0f - staticPositionBias);
+  // Use the same one-to-one assignment for near and far players.
+  Vector3 desiredPosition = controller->GetTeam()->GetController()->GetAdaptedFormationPosition(
+      static_cast<Player*>(controller->GetPlayer()), true);
 
   if (offensiveComponents) {
     DO_VALIDATION;

@@ -1,3 +1,4 @@
+#include "team_shape.hpp"
 #include "ball_flight.hpp"
 #include "../manager_report_check.hpp"
 #include <cassert>
@@ -600,6 +601,7 @@ void reportRules() {
 }
 
 int main() {
+  teamShapeRules();
   ballFlightRules();
   reportRules();
   spatialRules();

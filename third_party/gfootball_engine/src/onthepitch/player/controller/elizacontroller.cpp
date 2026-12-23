@@ -22,6 +22,7 @@
 #include <cmath>
 
 #include "../../AIsupport/mentalimage.hpp"
+#include "../../team_shape.hpp"
 #include "../../AIsupport/AIfunctions.hpp"
 
 #include "../humanoid/humanoid_utils.hpp"
@@ -470,7 +471,11 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
           DO_VALIDATION;
           if (closestPlayers[i] == player) {
             DO_VALIDATION;
-            close = true;
+            // Leave the nearest defender free to challenge. A second
+            // presser must be covering this zone, not abandoning another.
+            close = i == 0 || team->GetController()
+                ->GetAdaptedFormationPosition(CastPlayer(), true)
+                .GetDistance(opp->GetPosition()) < 10.0f;
             break;
           }
         }
@@ -786,6 +791,16 @@ Vector3 ElizaController::GetSupportPosition_ForceField(
   }
 
   Vector3 forceFieldPosition = currentPos + AI_GetForceFieldMovement(forceField, currentPos, 7);//8);
+
+  // The force field proposes a step from the current position. Without
+  // an anchor successive support steps can carry a player across the pitch.
+  const auto limits = shape::supportRange(CastPlayer()->GetFormationEntry().role, makeRun);
+  const int forward = -team->GetDynamicSide();
+  const Vector3 offset = forceFieldPosition - basePosition;
+  forceFieldPosition.coords[0] = basePosition.coords[0] + forward *
+      clamp(offset.coords[0] * forward, -limits.back, limits.ahead);
+  forceFieldPosition.coords[1] = basePosition.coords[1] +
+      clamp(offset.coords[1], -limits.lateral, limits.lateral);
 
   float margin = 0.08f;
   if (forceNoOffside)

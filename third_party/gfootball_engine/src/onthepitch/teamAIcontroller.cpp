@@ -16,6 +16,7 @@
 // i do not offer support, so don't ask. to be used for inspiration :)
 
 #include "teamAIcontroller.hpp"
+#include "team_shape.hpp"
 
 #include <cmath>
 
@@ -463,6 +464,10 @@ Vector3 TeamAIController::GetAdaptedFormationPosition(
   float midfieldFocus = manualMidfieldFocus * 0.7f + autoMidfieldFocus * 0.3f;
   float midfieldFocusStrength = (offense_midfieldFocusStrength * possessionBias +
                                  defense_midfieldFocusStrength * (1.0f - possessionBias));
+  // The whole block has already shifted with the ball. Preserve separation
+  // between lanes and between lines during the additional local adjustment.
+  yFocusStrength *= 0.5f;
+  microFocusStrength *= 0.55f;
   if (!toggle_yFocus) yFocusStrength = 0.0f;
   if (!toggle_microFocus) microFocusStrength = 0.0f;
   if (!toggle_midfieldFocus) midfieldFocusStrength = 0.0f;
@@ -481,118 +486,44 @@ void TeamAIController::CalculateDynamicRoles() {
   std::vector<Player*> players;
   team->GetActivePlayers(players);
 
-  std::vector<Player*>::iterator iter = players.begin();
-  while (iter != players.end()) {
-    DO_VALIDATION;
-    if ((*iter)->GetFormationEntry().role == e_PlayerRole_GK) {
-      DO_VALIDATION;
-      players.erase(iter);
-      break;
+  players.erase(std::remove_if(players.begin(), players.end(), [](Player* p) {
+    return p->GetFormationEntry().role == e_PlayerRole_GK;
+  }), players.end());
+  const int count = players.size();
+  if (count == 0) return;
+
+  std::vector<Vector3> targets;
+  for (auto* player : players)
+    targets.push_back(GetAdaptedFormationPosition(player, false));
+
+  // Rows are players, columns are active tactical slots. Staying in the
+  // assigned slot is always feasible, including after a dismissal.
+  std::vector<std::vector<int>> costs(count, std::vector<int>(count));
+  std::vector<int*> rows;
+  for (int i = 0; i < count; ++i) {
+    auto* player = players[i];
+    const auto projected = player->GetPosition() + player->GetMovement() * 0.5f;
+    for (int j = 0; j < count; ++j) {
+      const auto slot = players[j]->GetFormationEntry();
+      costs[i][j] = shape::assignmentCost(
+          player->GetFormationEntry().role, slot.role, i == j,
+          player->GetDynamicFormationEntry() == slot,
+          targets[i].GetDistance(targets[j]), projected.GetDistance(targets[j]));
     }
+    rows.push_back(costs[i].data());
   }
-
-  unsigned int playerNum = players.size();
-
-  // collect adapted formation positions
-  std::vector<Vector3> adaptedFormationPositions;
-  for (unsigned int y = 0; y < playerNum; y++) {
-    DO_VALIDATION;
-    adaptedFormationPositions.push_back(GetAdaptedFormationPosition(players.at(y), false));
+  hungarian_problem_t problem;
+  hungarian_init(&problem, rows.data(), count, count, HUNGARIAN_MODE_MINIMIZE_COST);
+  const int total = hungarian_solve(&problem);
+  for (int i = 0; i < count; ++i) {
+    int target = i;
+    if (total >= 0 && total < shape::forbidden) {
+      for (int j = 0; j < count; ++j)
+        if (problem.assignment[i][j] == 1) target = j;
+    }
+    players[i]->SetDynamicFormationEntry(players[target]->GetFormationEntry());
   }
-
-  // first make a sorted list on all possible distances between players and formation targets
-  std::vector<int> distances;
-  for (unsigned int x = 0; x < playerNum; x++) {
-    DO_VALIDATION;
-    for (unsigned int y = 0; y < playerNum; y++) {
-      DO_VALIDATION;
-      const Vector3 &playerPos = players.at(x)->GetPosition() + players.at(x)->GetMovement() * 0.5;
-      const Vector3 &formationPos = adaptedFormationPositions.at(y);
-      float distance = (playerPos - formationPos).GetLength();
-      distances.push_back(int(std::round(distance * 10)));
-    }
-  }
-
-  std::sort(distances.begin(), distances.end());
-
-  for (unsigned int i = playerNum; i < distances.size(); i += 5) {
-    DO_VALIDATION;
-
-    // libhungarian by Cyrill Stachniss, 2004
-
-    hungarian_problem_t p;
-
-#ifdef WIN32
-    std::vector<int> r(playerNum * playerNum);
-#else
-    int r[playerNum * playerNum];
-#endif
-
-    for (unsigned int x = 0; x < playerNum; x++) {
-      DO_VALIDATION;
-      for (unsigned int y = 0; y < playerNum; y++) {
-        DO_VALIDATION;
-        const Vector3 &playerPos = players.at(x)->GetPosition() + players.at(x)->GetMovement() * 0.5;
-        const Vector3 &formationPos = adaptedFormationPositions.at(y);
-        float cost = (playerPos - formationPos).GetLength();
-        int intCost = int(std::round(cost * 10));
-        if (intCost >= distances[i]) intCost = 50000;
-        r[x + y * playerNum] = intCost;
-      }
-    }
-
-#ifdef WIN32
-    int** m = array_to_matrix(&r[0], playerNum, playerNum);
-#else
-    int** m = array_to_matrix(r, playerNum, playerNum);
-#endif
-
-    /* initialize the hungarian_problem using the cost matrix*/
-    int matrix_size = hungarian_init(&p, m, playerNum, playerNum, HUNGARIAN_MODE_MINIMIZE_COST);
-
-    //fprintf(stderr, "assignment matrix has %d rows and %d columns.\n\n", matrix_size, matrix_size);
-
-    /* some output */
-    //fprintf(stderr, "cost-matrix:");
-    //hungarian_print_costmatrix(&p);
-
-    /* solve the assignment problem */
-    int totalCost = hungarian_solve(&p);
-
-    /* some output */
-    //fprintf(stderr, "assignment:");
-    //hungarian_print_assignment(&p);
-
-    bool ready = false;
-    if (totalCost != -1 && (totalCost < 50000 || i >= distances.size() - 5)) {
-      DO_VALIDATION;
-      //printf("total cost: %i\n", totalCost);
-      // assign dynamic role with best cost
-      for (unsigned int x = 0; x < playerNum; x++) {
-        DO_VALIDATION;
-        for (unsigned int y = 0; y < playerNum; y++) {
-          DO_VALIDATION;
-          if ((&p)->assignment[y][x] == 1) {
-            DO_VALIDATION;
-            FormationEntry formationEntry = players.at(y)->GetFormationEntry();
-            players.at(x)->SetDynamicFormationEntry(formationEntry);
-          }
-        }
-      }
-
-      ready = true;
-    }
-
-    /* free used memory */
-    hungarian_free(&p);
-    for (unsigned int blah = 0; blah < playerNum; blah++) {
-      DO_VALIDATION;
-      free(m[blah]);
-    }
-    free(m);
-
-    if (ready) break;
-  }
+  hungarian_free(&problem);
 }
 
 float TeamAIController::CalculateMarkingQuality(Player *player, Player *opp) {
