@@ -296,7 +296,8 @@ void GameEnv::AdvanceManager(int target, bool stopAtRestart) {
   for (int i = 0; i < 200000; ++i) {
     m->ManagerBoundary(stopAtRestart);
     if (m->windowId || m->GetMatchPhase() == e_MatchPhase_FullTime ||
-        m->GetMatchTime_ms() >= static_cast<unsigned long>(target)) return;
+        (m->GetMatchPhase() != e_MatchPhase_PreMatch &&
+         m->GetMatchTime_ms() >= static_cast<unsigned long>(target))) return;
     ManagerTick();
   }
   throw std::runtime_error("manager physics limit exceeded");
