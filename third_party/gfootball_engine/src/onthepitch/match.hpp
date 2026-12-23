@@ -91,7 +91,7 @@ class Match {
     boost::shared_ptr<AnimCollection> GetAnimCollection();
 
     MentalImage* GetMentalImage(int history_ms);
-    void UpdateLatestMentalImageBallPredictions();
+    void UpdateLatestMentalImageBallPredictions(int offset_ms);
 
     void ResetSituation(const Vector3 &focusPos);
 

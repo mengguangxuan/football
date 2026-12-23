@@ -87,16 +87,19 @@ Vector3 Ball::GetRotation() {
   return Vector3(x, y, z);
 }
 
-void Ball::Touch(const Vector3 &target) {
+void Ball::Touch(const Vector3 &target, real x, real y, real z, float rotationBias,
+                 ContactPhase phase) {
   DO_VALIDATION;
   valid_predictions = 0;
   if (positionBuffer.coords[2] < 0.11f) positionBuffer.coords[2] = 0.11f;
 
-  SetMomentum(target);
-
-  // recalculate prediction
-  CalculatePrediction();
-  match->UpdateLatestMentalImageBallPredictions();
+  // Publish only the final flight, after applying both velocity and spin.
+  momentum.Set(target);
+  if (rotationBias != 0) SetRotation(x, y, z, rotationBias);
+  else CalculatePrediction();
+  // Player actions follow Process(), so their starting position belongs
+  // to the next physics tick. Body collisions precede Process().
+  match->UpdateLatestMentalImageBallPredictions(phase == ContactPhase::AfterStep ? 10 : 0);
 
   match->GetTeam(match->FirstTeam())->UpdatePossessionStats();
   match->GetTeam(match->SecondTeam())->UpdatePossessionStats();
@@ -109,12 +112,6 @@ void Ball::SetPosition(const Vector3 &target) {
   momentum.Set(0);
   SetRotation(0, 0, 0, 1.0);
   ballPosHistory.clear();
-}
-
-void Ball::SetMomentum(const Vector3 &target) {
-  DO_VALIDATION;
-  momentum.Set(target);
-  CalculatePrediction();
 }
 
 void Ball::SetRotation(real x, real y, real z, float bias) {

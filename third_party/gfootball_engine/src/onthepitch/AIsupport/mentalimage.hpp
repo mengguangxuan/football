@@ -36,7 +36,8 @@ class MentalImage {
   void Mirror(bool team_0, bool team_1, bool ball);
   PlayerImage GetPlayerImage(PlayerBase* player) const;
   std::vector<PlayerImagePosition> GetTeamPlayerImages(int teamID) const;
-  void UpdateBallPredictions();
+  void UpdateBallPredictions(int offset_ms = 0);
+  unsigned int BallPredictionAge_ms() const;
   Vector3 GetBallPrediction(int time_ms) const;
   int GetTimeStampNeg_ms() const;
   void ProcessState(EnvState* state, Match* match);
@@ -44,6 +45,7 @@ class MentalImage {
   std::vector<PlayerImage> players;
   std::vector<Vector3> ballPredictions;
   unsigned int timeStamp_ms = 0;
+  unsigned int ballTimeStamp_ms = 0;
   float maxDistanceDeviation = 2.5f;
   float maxMovementDeviation = walkVelocity;
   bool ballPredictions_mirrored = false;

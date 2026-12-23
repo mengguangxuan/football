@@ -19,6 +19,7 @@
 
 #include "../../main.hpp"
 #include "../match.hpp"
+#include "../ball_flight.hpp"
 
 MentalImage::MentalImage(Match* match)
     : timeStamp_ms(match->GetActualTime_ms()), match(match) {
@@ -66,6 +67,7 @@ int MentalImage::GetTimeStampNeg_ms() const { return match->GetActualTime_ms() -
 void MentalImage::ProcessState(EnvState* state, Match* match) {
   this->match = match;
   state->process(timeStamp_ms);
+  state->process(ballTimeStamp_ms);
   state->process(maxDistanceDeviation);
   state->process(maxMovementDeviation);
   int size = players.size();
@@ -130,17 +132,21 @@ std::vector<PlayerImagePosition> MentalImage::GetTeamPlayerImages(int teamID) co
   return result;
 }
 
-void MentalImage::UpdateBallPredictions() {
+unsigned int MentalImage::BallPredictionAge_ms() const {
+  const auto now = match->GetActualTime_ms();
+  return now > ballTimeStamp_ms ? now - ballTimeStamp_ms : 0;
+}
+
+void MentalImage::UpdateBallPredictions(int offset_ms) {
   DO_VALIDATION;
+  ballTimeStamp_ms = match->GetActualTime_ms() + offset_ms;
   match->GetBall()->GetPredictionArray(ballPredictions);
 }
 
 Vector3 MentalImage::GetBallPrediction(int time_ms) const {
 
-  int index = time_ms + match->GetActualTime_ms() - timeStamp_ms;
-  if (index >= ballPredictionSize_ms) index = ballPredictionSize_ms - 10;
-  index = index / 10;
-  if (index < 0) index = 0;
+  const int index = flight::predictionIndex(
+      time_ms, BallPredictionAge_ms(), ballPredictions.size());
 
   Vector3 mentalResult = ballPredictions[index];
   Vector3 realResult = match->GetBall()->Predict(time_ms);

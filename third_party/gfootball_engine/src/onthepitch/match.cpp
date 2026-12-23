@@ -459,9 +459,9 @@ MentalImage *Match::GetMentalImage(int history_ms) {
   return &mentalImages[index];
 }
 
-void Match::UpdateLatestMentalImageBallPredictions() {
+void Match::UpdateLatestMentalImageBallPredictions(int offset_ms) {
   DO_VALIDATION;
-  if (!mentalImages.empty()) mentalImages[0].UpdateBallPredictions();
+  if (!mentalImages.empty()) mentalImages[0].UpdateBallPredictions(offset_ms);
 }
 
 void Match::ResetSituation(const Vector3 &focusPos) {
@@ -1776,9 +1776,8 @@ void Match::CheckBallCollisions() {
     //resultVector = resultVector.GetNormalized(0) * (currentMovement.GetLength() * 0.7f + resultVector.GetLength() * 0.3f); // EXPERIMENT!
     resultVector *= 0.7f;
 
-    ball->Touch(resultVector);
-    ball->SetRotation(boostrandom(-30, 30), boostrandom(-30, 30),
-                      boostrandom(-30, 30), 0.5f * bias);
+    ball->Touch(resultVector, boostrandom(-30, 30), boostrandom(-30, 30),
+                boostrandom(-30, 30), 0.5f * bias, Ball::ContactPhase::BeforeStep);
     if (shots.shooter >= 0 && shots.contact == manager::ShotTracker::Block) {
       const int direction = (manager::Possession::team(shots.shooter) == 0 ? 1 : -1) *
                             (isBallMirrored() ? -1 : 1);

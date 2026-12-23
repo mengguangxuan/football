@@ -62,9 +62,10 @@ class Ball {
     void GetPredictionArray(std::vector<Vector3> &target);
     Vector3 GetMovement();
     Vector3 GetRotation();
-    void Touch(const Vector3 &target);
+    enum class ContactPhase { BeforeStep, AfterStep };
+    void Touch(const Vector3 &target, real x, real y, real z, float rotationBias,
+               ContactPhase phase = ContactPhase::AfterStep);
     void SetPosition(const Vector3 &target);
-    void SetMomentum(const Vector3 &target);
     void SetRotation(real x, real y, real z, float bias = 1.0);     // radians per second for each axis
     BallSpatialInfo CalculatePrediction();  // returns momentum in 10ms
 

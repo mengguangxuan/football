@@ -1,3 +1,4 @@
+#include "ball_flight.hpp"
 #include "../manager_report_check.hpp"
 #include <cassert>
 #include <limits>
@@ -599,6 +600,7 @@ void reportRules() {
 }
 
 int main() {
+  ballFlightRules();
   reportRules();
   spatialRules();
   movementRules();

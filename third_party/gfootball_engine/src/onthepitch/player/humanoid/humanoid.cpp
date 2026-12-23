@@ -24,6 +24,7 @@
 #include "../player.hpp"
 #include "../../team.hpp"
 #include "../../match.hpp"
+#include "../../ball_flight.hpp"
 
 #include "../../../main.hpp"
 
@@ -349,8 +350,7 @@ void Humanoid::Process() {
     float bumpyRideBias = 0.0f;
     touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-    match->GetBall()->Touch(touchVec);
-    match->GetBall()->SetRotation(xRot, yRot, 0, 0.2f * (1.0f - bumpyRideBias)); // 0.9
+    match->GetBall()->Touch(touchVec, xRot, yRot, 0, 0.2f * (1.0f - bumpyRideBias)); // 0.9
     team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));//, e_TouchType_Accidental);
   }
   // ---------------------- / EXPERIMENTAL ------------------------------------------------
@@ -402,8 +402,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
-        match->GetBall()->SetRotation(xRot, yRot, 0, 0.5f * (1.0f - bumpyRideBias));
+        match->GetBall()->Touch(touchVec, xRot, yRot, 0, 0.5f * (1.0f - bumpyRideBias));
 
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));
       }
@@ -421,8 +420,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
-        match->GetBall()->SetRotation(xRot, yRot, 0, 0.6f * (1.0f - bumpyRideBias)); // 1.0
+        match->GetBall()->Touch(touchVec, xRot, yRot, 0, 0.6f * (1.0f - bumpyRideBias)); // 1.0
 
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")));
       }
@@ -500,12 +498,11 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
         float forwardness = 3.5f;
         if (currentAnim.functionType == e_FunctionType_HighPass) forwardness = -1.3f;
         radian xRot = touchVec.GetNormalized(0).coords[1] * (clamp(touchVec.GetLength(), 0.0, 15.0) * forwardness);
         radian yRot = touchVec.GetNormalized(0).coords[0] * (clamp(touchVec.GetLength(), 0.0, 15.0) * forwardness);
-        match->GetBall()->SetRotation(xRot, yRot, zcurve, 0.9f * (1.0f - bumpyRideBias));
+        match->GetBall()->Touch(touchVec, xRot, yRot, zcurve, 0.9f * (1.0f - bumpyRideBias));
 
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
             emergency ? "Emergency" : "Pass", targetPlayer && targetPlayer->GetTeam() == team ? targetPlayer : nullptr);
@@ -538,8 +535,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
-        match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
+        match->GetBall()->Touch(touchVec, xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
         team->SetLastTouchPlayer(CastPlayer(), GetTouchTypeForBodyPart(currentAnim.anim->GetVariable("touch_bodypart")),
             (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot) ? "Shot" : (emergency ? "Emergency" : "Touch"));
         if (currentAnim.originatingCommand.modifier & e_PlayerCommandModifier_RecordShot)
@@ -560,8 +556,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
-        match->GetBall()->SetRotation(xRot, yRot, 0.3f * (1.0f - bumpyRideBias));
+        match->GetBall()->Touch(touchVec, xRot, yRot, 0.3f * (1.0f - bumpyRideBias));
         team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental,
             GetScenarioConfig().ManagerMode() ? "Challenge" : "Touch"); // it's not truly accidental, but the resulting direction somewhat is, so goalies may fetch these balls
       }
@@ -601,8 +596,7 @@ void Humanoid::Process() {
 
           touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-          match->GetBall()->Touch(touchVec);
-          match->GetBall()->SetRotation(0, 0, 0, 0.2f * (1.0f - bumpyRideBias));
+          match->GetBall()->Touch(touchVec, 0, 0, 0, 0.2f * (1.0f - bumpyRideBias));
         }
         team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental);
       }
@@ -615,7 +609,7 @@ void Humanoid::Process() {
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
 
-        match->GetBall()->Touch(touchVec);
+        match->GetBall()->Touch(touchVec, 0, 0, 0, 0);
 
         team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental,
             GetScenarioConfig().ManagerMode() ? "Challenge" : "Touch");
@@ -641,9 +635,8 @@ void Humanoid::Process() {
         bodyPart = incoming.empty() ? nullptr : nodeMap[BodyPartFromString(incoming)];
       }
       assert(bodyPart);
-      match->GetBall()->Touch(Vector3(0));
-      match->GetBall()->SetRotation(0, 0, 0, 1.0);
       match->GetBall()->SetPosition(bodyPart->GetDerivedPosition() + bodyPart->GetDerivedRotation() * Vector3(0, 0, -0.36f));
+      match->GetBall()->Touch(Vector3(0), 0, 0, 0, 0);
       // Maintaining a held ball updates ownership every tick without a new contact.
       team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Intentional_Nonkicked, nullptr);
     } else {
@@ -1119,6 +1112,16 @@ bool Humanoid::SelectAnim(const PlayerCommand &command,
 
   // optimizations
   auto currentMentalImage = match->GetMentalImage(mentalImageTime);
+  // A dive cannot be requeued. Wait for the opponent's touch to be
+  // perceived instead of committing to the previous trajectory.
+  if (command.desiredFunctionType == e_FunctionType_Deflect &&
+      match->GetLastTouchTeamID() == 1 - team->GetID()) {
+    auto* kicker = match->GetLastTouchPlayer();
+    const auto now = match->GetActualTime_ms();
+    if (kicker && !flight::canReact(now - kicker->GetLastTouchTime_ms(),
+                                    mentalImageTime, currentMentalImage->BallPredictionAge_ms()))
+      return false;
+  }
   if (command.desiredFunctionType != e_FunctionType_Movement &&
       command.desiredFunctionType != e_FunctionType_Trip &&
       command.desiredFunctionType != e_FunctionType_Special &&

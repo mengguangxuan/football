@@ -17,7 +17,7 @@
 
 #include "goalie_default.hpp"
 
-#include "../../../../../base/geometry/triangle.hpp"
+#include "../../../../ball_flight.hpp"
 
 #include "../../../../../main.hpp"
 #include "../strategy.hpp"
@@ -239,64 +239,15 @@ void GoalieDefaultStrategy::CalculateIfBallIsBoundForGoal(
   DO_VALIDATION;
 
   ballBoundForGoal = false;
-  bool intersect = false;
   ballBoundForGoal_ycoord = 0;
+  if ((controller->GetPlayer()->GetPosition() -
+       mentalImage->GetBallPrediction(250)).GetLength() >= 32.0f) return;
 
-  int side = controller->GetTeam()->GetDynamicSide();
-
-  float panic = 1.02f + (1.0f - (controller->GetPlayer()->GetStat(mental_defensivepositioning) * 0.6f + controller->GetPlayer()->GetStat(mental_vision) * 0.4f)) * 0.5f;
-  if (mentalImage->GetBallPrediction(4000).coords[0] * side > pitchHalfW &&
-      (controller->GetPlayer()->GetPosition() -
-       mentalImage->GetBallPrediction(250))
-              .GetLength() < 32.0f) {
-    DO_VALIDATION;  // only if ball is close enough (cpu optimization)
-
-    /* 3d version
-        Line line;
-        line.SetVertex(0, mentalImage->GetBallPrediction(40));
-        line.SetVertex(1, mentalImage->GetBallPrediction(4000));
-        //line.SetVertex(1, mentalImage->GetBallPrediction(0) +
-       match->GetBall()->GetMovement() * 800); Triangle goal1;
-        goal1.SetVertex(0, Vector3((pitchHalfW - 0.0) * side,  3.7 * panic, 0));
-        goal1.SetVertex(1, Vector3((pitchHalfW - 0.0) * side, -3.7 * panic, 0));
-        goal1.SetVertex(2, Vector3((pitchHalfW - 0.0) * side,  3.7 * panic, 2.5
-       * panic)); goal1.SetNormals(Vector3(-side, 0, 0)); Triangle goal2;
-        goal2.SetVertex(0, Vector3((pitchHalfW - 0.0) * side, -3.7 * panic, 0));
-        goal2.SetVertex(1, Vector3((pitchHalfW - 0.0) * side, -3.7 * panic, 2.5
-       * panic)); goal2.SetVertex(2, Vector3((pitchHalfW - 0.0) * side,  3.7 *
-       panic, 2.5 * panic)); goal2.SetNormals(Vector3(-side, 0, 0));
-
-        //match->SetDebugPilon(Vector3(55 * side, 3.66, 2.44));
-        //match->SetDebugPilon2(line.GetVertex(1));
-
-        Vector3 intersectVec;
-        intersect = goal1.IntersectsLine(line, intersectVec);
-        if (!intersect) { DO_VALIDATION;
-          intersect = goal2.IntersectsLine(line, intersectVec);
-        }
-    */
-
-    // 2d version
-
-    Line ballToGoal;
-    ballToGoal.SetVertex(0, mentalImage->GetBallPrediction(0).Get2D());
-    ballToGoal.SetVertex(1, mentalImage->GetBallPrediction(800).Get2D());
-    Line goalLine;
-    goalLine.SetVertex(0, Vector3(pitchHalfW * side, -pitchHalfH, 0));
-    goalLine.SetVertex(1, Vector3(pitchHalfW * side,  pitchHalfH, 0));
-
-    Vector3 intersectPoint = ballToGoal.GetIntersectionPoint(goalLine).Get2D();
-    if (fabs(intersectPoint.coords[1]) > 3.7 * panic) intersect = false; else intersect = true;
-
-    if (intersect) {
-      DO_VALIDATION;
-      //SetGreenDebugPilon(intersectPoint);
-      ballBoundForGoal_ycoord = intersectPoint.coords[1];
-      ballBoundForGoal = true;
-    } else {
-      //SetGreenDebugPilon(Vector3(0, 0, -10));
-    }
-  }
+  const int side = controller->GetTeam()->GetDynamicSide();
+  ballBoundForGoal = flight::crossesGoal(
+      [mentalImage](int ms) { return mentalImage->GetBallPrediction(ms); },
+      ballPredictionSize_ms, side * (pitchHalfW + lineHalfW + 0.11f),
+      ballBoundForGoal_ycoord);
 }
 
 void GoalieDefaultStrategy::ProcessState(EnvState *state) {
