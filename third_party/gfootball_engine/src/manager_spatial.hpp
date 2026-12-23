@@ -1,7 +1,7 @@
 #pragma once
 
 namespace manager {
-// Positions in mm. A full match has 30000 live steps. Accumulate position
+// Positions in mm. At most 90000 live steps per half. Accumulate position
 // and shape sums in centimetres so the serialized counters fit in int.
 struct Running {
   int previousTick = -1, x = 0, y = 0, distance = 0, jumps = 0;

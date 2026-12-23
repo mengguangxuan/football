@@ -44,7 +44,10 @@ static void ReadTactics(bp::dict tactics, float& width, float& depth) {
 }
 
 static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
-                      std::string key, bool collect, bp::dict home, bp::dict away) {
+                      std::string key, bool collect, bp::dict home, bp::dict away,
+                      float durationFactor) {
+  require(durationFactor >= 0.05f && durationFactor <= 1.0f / 3.0f,
+          "invalid manager duration factor");
   float width[2], depth[2];
   ReadTactics(home, width[0], depth[0]);
   ReadTactics(away, width[1], depth[1]);
@@ -75,6 +78,7 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
     cfg.defenseWidth[side] = width[side];
     cfg.offenseDepth[side] = depth[side];
   }
+  cfg.managerDurationFactor = durationFactor;
   cfg.rosterKey = key;
   cfg.collectStats = collect;
 }

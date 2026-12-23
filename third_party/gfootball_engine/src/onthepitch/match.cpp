@@ -53,6 +53,7 @@ Match::Match(MatchData *matchData, const std::vector<AIControlledKeyboard *> &co
       controllers(controllers),
       possessionSideHistory(6000),
       matchDurationFactor(
+          GetScenarioConfig().ManagerMode() ? GetScenarioConfig().managerDurationFactor :
           GetConfiguration()->GetReal("match_duration", 1.0) * 0.2f + 0.05f),
       _useMagnet(GetScenarioConfig().use_magnet) {
   DO_VALIDATION;

@@ -105,6 +105,8 @@ struct ScenarioConfig {
   std::vector<std::vector<float>> squads[2];
   float defenseWidth[2]{}, offenseDepth[2]{};
   bool ManagerMode() const { return !squads[0].empty(); }
+  // Physical time per match-clock second, also used for stamina scaling.
+  float managerDurationFactor = 1.0f / 3.0f;
   bool collectStats = true;
   std::string rosterKey;
   static SHARED_PTR<ScenarioConfig> make() {
