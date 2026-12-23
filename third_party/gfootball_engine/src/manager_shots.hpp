@@ -63,7 +63,22 @@ struct ShotAttempt {
   }
 };
 
+// Millimetres, looking at the goal from the pitch. Positive is right.
+struct GoalCrossing {
+  int side, ms, tick, offset, height, keeper, keeperOffset, keeperDepth;
+  int nearestGap, nearestHeight;
+  template<class State> void process(State* s) {
+    for (int* n : {&side, &ms, &tick, &offset, &height, &keeper, &keeperOffset,
+                   &keeperDepth, &nearestGap, &nearestHeight}) s->process(*n);
+    require((side == 0 || side == 1) && ms >= 0 && ms <= 5400000 && tick >= 0 &&
+            offset >= -3700 && offset <= 3700 && height >= 0 && height <= 2500 &&
+            keeper >= -1 && keeper < max_squad && nearestGap >= -1, "invalid goal crossing");
+  }
+};
+
 struct ShotTracker {
+  std::vector<GoalCrossing> crossings;
+  int nearestGap = -1, nearestHeight = 0;
   std::array<std::vector<ShotAttempt>, 2> attempts;
   BallSample release;
   int phase = -1;
@@ -75,6 +90,9 @@ struct ShotTracker {
   template<class State> void process(State* s) {
     for (auto& p : players) p.process(s);
     for (auto& rows : attempts) BallMovement::rows(s, rows);
+    BallMovement::rows(s, crossings);
+    s->process(nearestGap);
+    s->process(nearestHeight);
     release.process(s);
     s->process(phase);
     for (int* n : {&shooter, &defender, &contact, &projected, &frame, &firstOpponent, &multiple, &redirectedOnTarget, &lineBlock}) s->process(*n);
@@ -87,6 +105,8 @@ struct ShotTracker {
   void begin(int actor, bool target, const BallSample& at = {}, int phaseIndex = -1) {
     finish(false);
     shooter = actor;
+    nearestGap = -1;
+    nearestHeight = 0;
     release = at;
     phase = phaseIndex;
     players[actor].insideBox += at.box(Possession::team(actor));

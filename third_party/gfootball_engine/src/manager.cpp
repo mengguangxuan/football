@@ -234,11 +234,34 @@ void Match::SampleOpenPlay(bool retained) {
   }
 }
 
+static Player* DefendingKeeper(Match* m, int scoringSide) {
+  for (auto* p : m->GetTeam(1 - scoringSide)->GetAllPlayers())
+    if (p->IsActive() && p->GetFormationEntry().role == e_PlayerRole_GK) return p;
+  return nullptr;
+}
+
+static int Millimetres(float v) { return int(std::lround(v * 1000)); }
+
+static void SampleKeeper(Match* m) {
+  auto& shot = m->shots;
+  if (shot.shooter < 0) return;
+  auto* keeper = DefendingKeeper(m, manager::Possession::team(shot.shooter));
+  if (!keeper) return;
+  auto ball = m->GetBall()->GetCommittedPosition();
+  if (m->isBallMirrored()) ball.Mirror();
+  const int gap = Millimetres((ball - keeper->GetPitchPosition()).Get2D().GetLength());
+  if (shot.nearestGap < 0 || gap < shot.nearestGap) {
+    shot.nearestGap = gap;
+    shot.nearestHeight = Millimetres(ball.coords[2]);
+  }
+}
+
 void GameEnv::ManagerTick() {
   Match* m = context->gameTask->GetMatch();
   ++m->physicsTick;
   context->gameTask->ProcessPhase();
   if (scenario_config.collectStats) {
+    SampleKeeper(m);
     if (!m->IsInPlay() || m->IsGoalScored()) {
       const auto& b = m->GetReferee()->GetBuffer();
       const bool out = b.active && (b.desiredSetPiece == e_GameMode_ThrowIn ||
@@ -318,11 +341,25 @@ void Match::RecordShot(Player* actor) {
   }
 }
 
-void Match::RecordGoal(bool own) {
+void Match::RecordGoal(bool own, const Vector3& crossing) {
   if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats) {
     totals[lastGoalTeam->GetID()].goal(lastGoalScorer ? &lastGoalScorer->appearance : nullptr, own);
     const int scorer = !own && lastGoalScorer ?
         manager::Possession::id(lastGoalTeam->GetID(), lastGoalScorer->squadIndex) : -1;
+    const int side = lastGoalTeam->GetID();
+    auto* keeper = DefendingKeeper(this, side);
+    const auto pos = keeper ? keeper->GetPitchPosition() : Vector3(0);
+    const int direction = side == 0 ? 1 : -1;
+    // The goal test uses a potentially mirrored ball. Player pitch positions
+    // already use the fixed field frame. Normalize both to the shooter's view.
+    const int right = crossing.coords[0] > 0 ? -1 : 1;
+    SampleKeeper(this);
+    const bool tracked = scorer >= 0 && shots.shooter == scorer && keeper;
+    shots.crossings.push_back({side, int(GetMatchTime_ms()), physicsTick,
+        Millimetres(right * crossing.coords[1]), Millimetres(crossing.coords[2]),
+        keeper ? keeper->squadIndex : -1, Millimetres(-direction * pos.coords[1]),
+        Millimetres(pitchHalfW - direction * pos.coords[0]),
+        tracked ? shots.nearestGap : -1, tracked ? shots.nearestHeight : 0});
     shots.goal(scorer);
     const auto at = GetBall()->GetCommittedPosition();
     possession.current = manager::BallSample::capture(at.coords[0], at.coords[1],

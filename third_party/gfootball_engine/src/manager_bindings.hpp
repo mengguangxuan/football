@@ -367,6 +367,30 @@ static bp::dict Report(Match* m) {
   report["rulesVersion"] = 11;
   report["score"] = bp::make_tuple(m->GetScore(0), m->GetScore(1));
   report["halfTime"] = bp::make_tuple(m->halfScore[0], m->halfScore[1]);
+  bp::list crossings;
+  int goals[2] = {};
+  for (const auto& g : m->shots.crossings) {
+    bp::dict row;
+    ++goals[g.side];
+    row["side"] = g.side;
+    row["matchMs"] = g.ms;
+    row["physicsTick"] = g.tick;
+    row["offsetMeters"] = g.offset / 1000.0;
+    row["heightMeters"] = g.height / 1000.0;
+    if (g.keeper >= 0) {
+      row["keeper"] = g.keeper;
+      row["keeperOffsetMeters"] = g.keeperOffset / 1000.0;
+      row["keeperDepthMeters"] = g.keeperDepth / 1000.0;
+    }
+    if (g.nearestGap >= 0) {
+      row["nearestGapMeters"] = g.nearestGap / 1000.0;
+      row["nearestHeightMeters"] = g.nearestHeight / 1000.0;
+    }
+    crossings.append(row);
+  }
+  require(goals[0] == m->GetScore(0) && goals[1] == m->GetScore(1), "goal crossing mismatch");
+  report["goalCrossings"] = crossings;
+  coverage["goalCrossings"] = "complete";
   for (int side : {0, 1}) {
     const auto& totals = m->totals[side];
     Discipline discipline;

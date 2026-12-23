@@ -984,11 +984,12 @@ bool Match::Process() {
   // check for goals
   bool first_team_goal = false;
   bool second_team_goal = false;
+  Vector3 crossing;
   if (IsInPlay()) {
     first_team_goal =
-        CheckForGoal(teams[first_team]->GetDynamicSide(), previousBallPos);
+        CheckForGoal(teams[first_team]->GetDynamicSide(), previousBallPos, crossing);
     second_team_goal =
-        CheckForGoal(teams[second_team]->GetDynamicSide(), previousBallPos);
+        CheckForGoal(teams[second_team]->GetDynamicSide(), previousBallPos, crossing);
   }
   bool goal = first_team_goal | second_team_goal;
   ballIsInGoal |= goal;
@@ -1032,7 +1033,7 @@ bool Match::Process() {
           SpamMessage("It's an OWN GOAL! oh noes!", 4000);
         }
       }
-      RecordGoal(ownGoal);
+      RecordGoal(ownGoal, crossing);
       RecordFact(ownGoal ? "OwnGoal" : "Goal", lastGoalScorer);
     }
   }
@@ -1175,7 +1176,7 @@ boost::intrusive_ptr<Node> Match::GetDynamicNode() {
   return dynamicNode;
 }
 
-bool Match::CheckForGoal(signed int side, const Vector3 &previousBallPos) {
+bool Match::CheckForGoal(signed int side, const Vector3 &previousBallPos, Vector3& crossing) {
   DO_VALIDATION;
   if (fabs(ball->Predict(10).coords[0]) < pitchHalfW - 1.0) return false;
 
@@ -1207,6 +1208,7 @@ bool Match::CheckForGoal(signed int side, const Vector3 &previousBallPos) {
     return false;
   }
   if (intersect1 || intersect2) {
+    crossing = intersectVec;
     DO_VALIDATION;
     return true;
   }

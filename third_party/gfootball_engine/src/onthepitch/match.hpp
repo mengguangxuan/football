@@ -75,7 +75,7 @@ class Match {
     void ManagerBoundary(bool stopAtRestart);
     void ProcessManagerState(EnvState* state);
     void RefreshSelection();
-    void RecordGoal(bool own);
+    void RecordGoal(bool own, const Vector3& crossing);
     void RecordShot(Player* actor);
     void Mirror(bool team_0, bool team_1, bool ball);
 
@@ -180,7 +180,7 @@ class Match {
     bool isBallMirrored() { DO_VALIDATION; return ball_mirrored; }
 
   private:
-    bool CheckForGoal(signed int side, const Vector3& previousBallPos);
+    bool CheckForGoal(signed int side, const Vector3& previousBallPos, Vector3& crossing);
 
     void CalculateBestPossessionTeamID();
     void CheckHumanoidCollisions();
