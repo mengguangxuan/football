@@ -43,9 +43,16 @@ static void ReadTactics(bp::dict tactics, float& width, float& depth) {
   depth = d;
 }
 
+// The pitch coordinate remains in start_position for every restart.
+static float ReferenceX(bp::object value) {
+  const double x = number(value);
+  require(std::abs(x) <= 1, "invalid formation reference");
+  return static_cast<float>(x);
+}
+
 static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
                       std::string key, bool collect, bp::dict home, bp::dict away,
-                      float durationFactor) {
+                      float durationFactor, bp::list references) {
   require(durationFactor >= 0.05f && durationFactor <= 1.0f / 3.0f,
           "invalid manager duration factor");
   float width[2], depth[2];
@@ -55,7 +62,12 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
   require(cfg.left_team.size() == slots && cfg.right_team.size() == slots,
           "manager mode requires eleven positions");
   std::vector<std::vector<float>> parsed[2];
+  require(bp::len(references) == 2, "expected two formations");
+  float referenceX[2][slots];
   for (int side : {0, 1}) {
+    bp::list xs = bp::extract<bp::list>(references[side]);
+    require(bp::len(xs) == slots, "expected eleven formation references");
+    for (int i = 0; i < slots; ++i) referenceX[side][i] = ReferenceX(xs[i]);
     const auto& formation = side ? cfg.right_team : cfg.left_team;
     require(std::count_if(formation.begin(), formation.end(), [](const FormationEntry& f) {
       return f.role == e_PlayerRole_GK;
@@ -75,6 +87,9 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
   }
   for (int side : {0, 1}) {
     cfg.squads[side].swap(parsed[side]);
+    auto& formation = side ? cfg.right_team : cfg.left_team;
+    for (int i = 0; i < slots; ++i)
+      formation[i].position.coords[0] = referenceX[side][i];
     cfg.defenseWidth[side] = width[side];
     cfg.offenseDepth[side] = depth[side];
   }
@@ -111,7 +126,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 12;
+  out["protocol"] = 13;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -463,6 +478,7 @@ static void Resume(Match* m, int window, bp::list requests) {
         auto current = team->GetTeamData()->GetFormationEntry(i);
         c.formation.emplace_back(x, y, static_cast<e_PlayerRole>(role),
                                  current.lazy, current.controllable);
+        c.formation.back().position.coords[0] = ReferenceX(f["referenceX"]);
       }
     }
     if (req.has_key("tactics")) {
