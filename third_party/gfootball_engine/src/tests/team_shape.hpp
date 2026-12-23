@@ -25,4 +25,12 @@ inline void teamShapeRules() {
   assert(supportRange(e_PlayerRole_LB, false).lateral == supportRange(e_PlayerRole_RB, false).lateral);
   assert(supportRange(e_PlayerRole_CM, true).ahead > supportRange(e_PlayerRole_CM, false).ahead);
   assert(supportRange(e_PlayerRole_CF, true).ahead > supportRange(e_PlayerRole_CF, false).ahead);
+  assert(recover(e_PlayerRole_CB, 20, 42, 0) == 20);
+  assert(recover(e_PlayerRole_CB, 45, 42, 1) == 45);
+  assert(recover(e_PlayerRole_LB, 20, 42, 0.5f) == 30);
+  assert(recover(e_PlayerRole_DM, 20, 42, 1) == 35);
+  assert(recover(e_PlayerRole_CM, 20, 42, 1) == 30);
+  assert(recover(e_PlayerRole_RM, 20, 42, 1) == 27);
+  assert(recover(e_PlayerRole_CF, 10, 42, 1) == 16);
+  assert(recover(e_PlayerRole_GK, 20, 42, 1) == 20);
 }

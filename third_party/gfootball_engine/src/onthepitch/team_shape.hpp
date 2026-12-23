@@ -38,4 +38,29 @@ inline SupportRange supportRange(e_PlayerRole role, bool run) {
   return {0, 0, 0};
 }
 
+// Stagger the lines in front of the last defender. These distances only
+// limit how far a player can lag behind a defensive transition.
+inline float recoveryGap(e_PlayerRole role) {
+  switch (role) {
+    case e_PlayerRole_CB: return 0;
+    case e_PlayerRole_LB:
+    case e_PlayerRole_RB: return 2;
+    case e_PlayerRole_DM: return 7;
+    case e_PlayerRole_CM: return 12;
+    case e_PlayerRole_LM:
+    case e_PlayerRole_RM: return 15;
+    case e_PlayerRole_AM: return 19;
+    case e_PlayerRole_CF: return 26;
+    case e_PlayerRole_GK: return 0;
+  }
+  return 0;
+}
+
+// Positive depth points towards the defending team's own goal.
+inline float recover(e_PlayerRole role, float depth, float line, float danger) {
+  if (role == e_PlayerRole_GK) return depth;
+  const float missing = line - recoveryGap(role) - depth;
+  return missing > 0 ? depth + missing * danger : depth;
+}
+
 }  // namespace shape

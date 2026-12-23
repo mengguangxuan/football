@@ -474,6 +474,17 @@ Vector3 TeamAIController::GetAdaptedFormationPosition(
 
   Vector3 desiredPos = AI_GetAdaptedFormationPosition(team->GetMatch(), player, backXBound, frontXBound, lowYBound, highYBound, xFocus, xFocusStrength, yFocus, yFocusStrength, microFocus, microFocusStrength, midfieldFocus, midfieldFocusStrength, useDynamicFormationPosition);
 
+  // Recover as a block when the ball enters our half. The averaged ball
+  // position used for build-up can lag a fast counter by several seconds.
+  if (match->GetBestPossessionTeam() != team) {
+    const int side = team->GetDynamicSide();
+    const float ballDepth = side * match->GetBall()->Predict(200).coords[0];
+    const float danger = NormalizedClamp(ballDepth, -10.f, 32.f);
+    const float line = std::min(GetOffsideTrapX() * side,
+                                std::min(ballDepth + 10.f, pitchHalfW - 9.f));
+    desiredPos.coords[0] = side * shape::recover(role, side * desiredPos.coords[0], line, danger);
+  }
+
   desiredPos.coords[0] = clamp(desiredPos.coords[0], -pitchHalfW, pitchHalfW);
   desiredPos.coords[1] = clamp(desiredPos.coords[1], -pitchHalfH, pitchHalfH);
 
