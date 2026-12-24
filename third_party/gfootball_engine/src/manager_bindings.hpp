@@ -34,6 +34,9 @@ static int integer(bp::object value) {
   return bp::extract<int>(value);
 }
 
+#include "coach/read.hpp"
+#include "coach/write.hpp"
+
 static TacticValues ReadTactics(bp::dict tactics) {
   TacticValues values{};
   require(bp::len(tactics) == static_cast<int>(values.size()), "expected all tactic fields");
@@ -56,7 +59,7 @@ static float ReferenceX(bp::object value) {
 
 static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
                       std::string key, bool collect, bp::dict home, bp::dict away,
-                      float durationFactor, bp::list references) {
+                      float durationFactor, bp::list references, bp::list directives, bp::list lanes) {
   require(durationFactor >= 0.05f && durationFactor <= 1.0f / 3.0f,
           "invalid manager duration factor");
   const TacticValues tactics[] = {ReadTactics(home), ReadTactics(away)};
@@ -66,6 +69,8 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
   std::vector<std::vector<float>> parsed[2];
   require(bp::len(references) == 2, "expected two formations");
   float referenceX[2][slots];
+  coach::Plan plans[2];
+  require(bp::len(directives)==2 && bp::len(lanes)==2, "expected both plans");
   for (int side : {0, 1}) {
     bp::list xs = bp::extract<bp::list>(references[side]);
     require(bp::len(xs) == slots, "expected eleven formation references");
@@ -76,6 +81,10 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
     }) == 1, "one starting goalkeeper required");
     bp::list rows = side ? right : left;
     require(bp::len(rows) >= slots && bp::len(rows) <= max_squad, "invalid squad length");
+    coach::read(plans[side],bp::extract<bp::dict>(directives[side]),bp::len(rows));
+    bp::list ls = bp::extract<bp::list>(lanes[side]);
+    require(bp::len(ls)==slots, "expected all lanes");
+    for (int i=0;i<slots;++i) plans[side].lanes[i] = coach::tag(ls[i],coach::lanes);
     for (int i = 0; i < bp::len(rows); ++i) {
       bp::dict attrs = bp::extract<bp::dict>(rows[i]);
       require(bp::len(attrs) == player_stat_max, "expected 22 abilities");
@@ -93,6 +102,7 @@ static void SetSquads(ScenarioConfig& cfg, bp::list left, bp::list right,
     for (int i = 0; i < slots; ++i)
       formation[i].position.coords[0] = referenceX[side][i];
     cfg.tactics[side] = tactics[side];
+    cfg.plans[side] = std::move(plans[side]);
   }
   cfg.managerDurationFactor = durationFactor;
   cfg.rosterKey = key;
@@ -127,7 +137,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     out["looseTicks"] = m->possession.loose;
     out["releaseTick"] = m->possession.releaseTick;
   }
-  out["protocol"] = 14;
+  out["protocol"] = 15;
   out["phase"] = Phase(phase);
   out["reason"] = phase == e_MatchPhase_FullTime || phase == e_MatchPhase_HalfTime
       ? Phase(phase) : (m->windowId ? "Restart" : "TargetReached");
@@ -149,6 +159,7 @@ static bp::dict Status(Match* m, bool diagnostic = false) {
     bp::dict tactics;
     for (const auto& key : tacticKeys) tactics[key.field] = user.GetReal(key.property);
     row["tactics"] = tactics;
+    coach::write(row, team->coaching.plan);
     row["slots"] = lineup;
     row["used"] = team->usedSubs;
     row["ownGoalsFor"] = m->totals[side].ownGoalsFor;
@@ -484,6 +495,9 @@ static void Resume(Match* m, int window, bp::list requests) {
     auto* team = m->GetTeam(side);
     auto& c = change[side];
     c.supplied = true;
+    c.plan = team->coaching.plan;
+    if (req.has_key("directives"))
+      coach::read(c.plan,bp::extract<bp::dict>(req["directives"]),team->GetSquad().size());
     bp::list ids = bp::extract<bp::list>(req["slots"]);
     require(bp::len(ids) == slots, "expected eleven slots");
     for (int i = 0; i < slots; ++i) c.next[i] = integer(ids[i]);
@@ -495,6 +509,7 @@ static void Resume(Match* m, int window, bp::list requests) {
       require(bp::len(formation) == slots, "expected eleven positions");
       for (int i = 0; i < slots; ++i) {
         bp::dict f = bp::extract<bp::dict>(formation[i]);
+        c.plan.lanes[i] = coach::tag(f["lane"],coach::lanes);
         double x = number(f["x"]), y = number(f["y"]);
         int role = integer(f["role"]);
         require(std::abs(x) <= 1 && std::abs(y) <= 0.42 &&

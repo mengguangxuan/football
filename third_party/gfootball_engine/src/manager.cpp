@@ -79,6 +79,7 @@ void Team::ApplyLineup(const manager::Lineup& next, int count, bool interval) {
 void Team::ProcessLineup(EnvState* state) {
   auto slots = Slots();
   state->process(usedSubs);
+  coaching.process(state, squad.size());
   for (auto& value : managerTactics) state->process(value);
   // Live AI coefficients are restored by TeamAIController::ProcessState.
   if (state->Load()) ApplyTactics(managerTactics, false);
@@ -115,6 +116,7 @@ void Match::ProcessManagerState(EnvState* state) {
   state->process(windowSerial);
   state->process(referee->prepared);
   state->process(delivered);
+  control.process(state);
   possession.process(state);
   shots.process(state);
   for (auto& half : spatial) half.process(state);
@@ -257,7 +259,9 @@ static void SampleKeeper(Match* m) {
 void GameEnv::ManagerTick() {
   Match* m = context->gameTask->GetMatch();
   ++m->physicsTick;
+  m->PlanRuns();
   context->gameTask->ProcessPhase();
+  m->ObserveControl();
   if (scenario_config.collectStats) {
     SampleKeeper(m);
     if (!m->IsInPlay() || m->IsGoalScored()) {
@@ -384,6 +388,10 @@ void manager::Apply(Match* m, Change (&change)[2]) {
     for (size_t i = 0; i < c.formation.size(); ++i)
       team->SetFormationEntry(team->GetAllPlayers()[i], c.formation[i]);
     if (c.hasTactics) team->ApplyTactics(c.tactics);
+    if (c.supplied) {
+      team->coaching.clear();
+      team->coaching.plan = std::move(c.plan);
+    }
     auto current = team->Slots();
     for (auto& id : current)
       if (team->GetSquad()[id]->appearance.dismissed) id = -1;

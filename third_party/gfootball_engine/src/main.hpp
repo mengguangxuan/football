@@ -105,6 +105,7 @@ struct ScenarioConfig {
  public:
   std::vector<std::vector<float>> squads[2];
   manager::TacticValues tactics[2]{};
+  manager::coach::Plan plans[2];
   bool ManagerMode() const { return !squads[0].empty(); }
   // Physical time per match-clock second, also used for stamina scaling.
   float managerDurationFactor = 1.0f / 3.0f;

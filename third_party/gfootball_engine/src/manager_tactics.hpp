@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include "coach/state.hpp"
 
 namespace manager {
 // Stable order for the native snapshot. Wire fields are always named.

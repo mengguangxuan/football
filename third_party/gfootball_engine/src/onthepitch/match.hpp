@@ -63,6 +63,9 @@ class Match {
 
     void Exit();
     int physicsTick = 0, frameTicks = 0;
+    manager::coach::Control control;
+    void PlanRuns();
+    void ObserveControl();
     int windowId = 0, windowSerial = 0;
     int halfScore[2] = {};
     manager::Totals totals[2];

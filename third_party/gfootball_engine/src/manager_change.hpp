@@ -12,6 +12,7 @@ struct Change {
   int count = 0;
   bool supplied = false;
   std::vector<FormationEntry> formation;
+  coach::Plan plan;
   bool hasTactics = false;
   TacticValues tactics{};
 };

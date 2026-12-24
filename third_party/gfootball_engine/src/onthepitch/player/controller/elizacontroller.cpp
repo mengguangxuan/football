@@ -16,6 +16,7 @@
 // i do not offer support, so don't ask. to be used for inspiration :)
 
 #include "../../../main.hpp"
+#include "../../../coach/evaluate.hpp"
 
 #include "elizacontroller.hpp"
 
@@ -429,6 +430,11 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
                                0.5f * (1.0f - NormalizedClamp(CastPlayer()->GetAverageVelocity(10), idleVelocity, sprintVelocity));
       huntDistanceThreshold *=
           0.3f + CastPlayer()->GetTeam()->GetAiDifficulty() * 0.7f;
+      if (!team->coaching.plan.rules.empty() && match->control.owner==1-team->GetID() &&
+          match->control.player==opp->squadIndex) {
+        int b=team->coaching.advice[CastPlayer()->squadIndex].bias[manager::coach::Press];
+        huntDistanceThreshold *= 1.f+.2f*b;
+      }
 
       if (forceMagnet) {
         DO_VALIDATION;
@@ -890,7 +896,32 @@ void ElizaController::GetOnTheBallCommands(
 
   float bestTotalRating = 0.0f;
   MateRating bestMateRating;
-  TacticalPlayerSituation bestMateSit;
+  using namespace manager::coach;
+  Advice advice;
+  if (!team->coaching.plan.rules.empty() && match->control.owner==team->GetID() &&
+      match->control.player==CastPlayer()->squadIndex)
+    advice=team->coaching.advice[CastPlayer()->squadIndex];
+  bool adjust=advice.bias[Cross] || advice.bias[SwitchPlay] || advice.bias[Dribble];
+  float adjustedThreshold=passThreshold;
+  Vector3 dribbleDirection=rawInputDirection;
+  float dribbleVelocity=rawInputVelocityFloat;
+  if (adjust) {
+    AI_GetBestDribbleMovement(match,player,_mentalImage,dribbleDirection,dribbleVelocity,
+                              team->GetTeamData()->GetTactics());
+    auto next=player->GetPosition()+dribbleDirection*dribbleVelocity*.25f;
+    bool safe=dribbleVelocity>0 && std::abs(next.coords[0])<=pitchHalfW &&
+        std::abs(next.coords[1])<=pitchHalfH;
+    for (const auto& opp:opponentPlayerImages)
+      if ((next-opp.position-opp.movement*.25f).Get2D().GetLength()<1) safe=false;
+    if (safe || advice.bias[Dribble]<0) adjustedThreshold+=.05f*advice.bias[Dribble];
+  }
+  const int forward=-team->GetDynamicSide();
+  float line=adjust ? forward*AI_GetOffsideLine(match,_mentalImage,1-team->GetID(),0) : 0;
+  auto view=[forward](Vector3 p) -> manager::coach::Point {
+    return {forward*p.coords[0],-forward*p.coords[1]};
+  };
+  MateRating preferred{};
+  float preferredScore=0;
   bestMateRating.player = 0;
   bestMateRating.passRating = 0.0f;
   bestMateRating.passType = e_FunctionType_ShortPass;
@@ -913,7 +944,8 @@ void ElizaController::GetOnTheBallCommands(
       mateRating.player = mates[i];
       mateRating.tacticalRating = mateTacticalRating;
 
-      if (mateTacticalRating > tacticalRating + tacticalImprovementThreshold) {
+      bool original=mateTacticalRating > tacticalRating + tacticalImprovementThreshold;
+      if (original || advice.bias[Cross]>0 || advice.bias[SwitchPlay]>0) {
         DO_VALIDATION;
 
         float tacticalDiffRating = mateRating.tacticalRating - tacticalRating;
@@ -942,12 +974,32 @@ void ElizaController::GetOnTheBallCommands(
 
         totalRating /= totalWeight2;
 
-        if (totalRating > bestTotalRating && totalRating > passThreshold &&
+        if (adjust) {
+          auto pos=mates[i]->GetPosition();
+          float dist=(pos-player->GetPosition()).GetLength();
+          for (auto type:{e_FunctionType_ShortPass,e_FunctionType_LongPass,e_FunctionType_HighPass}) {
+            auto dest=view(pos+mates[i]->GetMovement()*.5f);
+            if (type==e_FunctionType_LongPass) dest.x+=dist*.2f;
+            int category=passClass(view(player->GetPosition()),dest);
+            int bias=category<0 ? 0 : advice.bias[category];
+            if (!original && bias<=0) continue;
+            float odds=type==e_FunctionType_ShortPass ? passingOddsShort :
+                type==e_FunctionType_LongPass ? passingOddsLong : passingOddsHigh;
+            if (odds<=passMinimum || odds<=0 || view(pos).x>line ||
+                std::abs(dest.x)>pitchHalfW || std::abs(dest.y)>pitchHalfH) continue;
+            float score=(tacticalDiffRating*tacticalDiffWeight+odds*passWeight-oneTouchIsHard)
+                        /totalWeight2+.08f*bias;
+            if (score>preferredScore && score>adjustedThreshold) {
+              preferredScore=score;
+              preferred=mateRating; preferred.passType=type; preferred.passRating=odds;
+            }
+          }
+        }
+        if (original && totalRating > bestTotalRating && totalRating > passThreshold &&
             mateRating.passRating > passMinimum) {
           DO_VALIDATION;
           bestTotalRating = totalRating;
           bestMateRating = mateRating;
-          bestMateSit = mateSit;
         }
       }
 
@@ -983,10 +1035,9 @@ void ElizaController::GetOnTheBallCommands(
     }
   }
 
-  if (bestMateRating.player != 0) {
-    DO_VALIDATION;
-    _AddPass(commandQueue, bestMateRating.player, bestMateRating.passType);
-  }
+  const auto& chosen = adjust ? preferred : bestMateRating;
+  if (chosen.player && bestMateRating.player)
+    _AddPass(commandQueue, chosen.player, chosen.passType);
 
   // shoot?
   float goalDist =
@@ -1050,9 +1101,16 @@ void ElizaController::GetOnTheBallCommands(
   }
 
   e_Velocity enumVelocity = e_Velocity_Idle;
-  AI_GetBestDribbleMovement(match, player, _mentalImage,
-                            rawInputDirection, rawInputVelocityFloat,
-                            team->GetTeamData()->GetTactics());
+  if (adjust) {
+    if (chosen.player && !bestMateRating.player)
+      _AddPass(commandQueue, chosen.player, chosen.passType);
+    rawInputDirection=dribbleDirection;
+    rawInputVelocityFloat=dribbleVelocity;
+  } else {
+    AI_GetBestDribbleMovement(match, player, _mentalImage,
+                              rawInputDirection, rawInputVelocityFloat,
+                              team->GetTeamData()->GetTactics());
+  }
 }
 
 void ElizaController::_AddPass(std::vector<PlayerCommand> &commandQueue,
@@ -1084,7 +1142,7 @@ void ElizaController::_AddPanicPass(std::vector<PlayerCommand> &commandQueue) {
   sensibleAwayDir.Normalize(player->GetDirectionVec());
 
   PlayerCommand command;
-  if (GetScenarioConfig().ManagerMode() && GetScenarioConfig().collectStats &&
+  if (GetScenarioConfig().ManagerMode() &&
       CastPlayer()->GetDynamicFormationEntry().role != e_PlayerRole_GK)
     command.modifier |= e_PlayerCommandModifier_Emergency;
   command.useDesiredMovement = false;

@@ -1,0 +1,35 @@
+#include "../game_env.hpp"
+#include "../onthepitch/team_shape.hpp"
+#include "../onthepitch/AIsupport/AIfunctions.hpp"
+
+void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
+  using namespace manager::coach;
+  if (coaching.plan.rules.empty() || match->control.owner!=id ||
+      p->squadIndex==match->control.player || !p->IsActive()) return;
+  Run& r=coaching.runs[p->squadIndex];
+  int d=-GetDynamicSide();
+  auto bounds=shape::supportRange(p->GetFormationEntry().role,false);
+  if (r.action<0) {
+    auto b=coaching.advice[p->squadIndex].bias[StayWide];
+    if (!b) return;
+    auto i=std::find(players.begin(),players.end(),p);
+    if (i==players.end()) return;
+    int lane=coaching.plan.lanes[i-players.begin()];
+    if (lane==Centre) return;
+    target.coords[1]+=d*(lane==Right ? -3 : 3)*b;
+  } else {
+    auto goal=r.goal();
+    target=Vector3(d*goal.x,-d*goal.y,0);
+    if (r.action==Overlap) bounds.ahead=22;
+    else bounds.back=12;
+    bounds.lateral=10;
+    float line=d*AI_GetOffsideLine(match,match->GetMentalImage(0),1-id,240)-.08f;
+    float x=d*base.coords[0];
+    target.coords[0]=d*std::min(line,clamp(goal.x,x-bounds.back,x+bounds.ahead));
+    r.blocked = std::abs(target.coords[0]-d*goal.x)>1 ||
+        std::abs(target.coords[1]-base.coords[1])>bounds.lateral+1 ? r.blocked+1 : 0;
+  }
+  target.coords[1]=clamp(target.coords[1],base.coords[1]-bounds.lateral,base.coords[1]+bounds.lateral);
+  target.coords[1]=clamp(target.coords[1],-pitchHalfH,pitchHalfH);
+  target.coords[0]=clamp(target.coords[0],-pitchHalfW,pitchHalfW);
+}

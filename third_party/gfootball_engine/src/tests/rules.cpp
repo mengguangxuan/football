@@ -1,3 +1,4 @@
+#include "coach.hpp"
 #include "team_shape.hpp"
 #include "ball_flight.hpp"
 #include "../manager_report_check.hpp"
@@ -601,6 +602,7 @@ void reportRules() {
 }
 
 int main() {
+  testCoach();
   teamShapeRules();
   ballFlightRules();
   reportRules();

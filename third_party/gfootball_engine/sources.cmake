@@ -239,6 +239,8 @@ set(AI_HEADERS
   src/ai/ai_keyboard.hpp
   src/game_env.cpp
   src/manager.cpp
+  src/coach/context.cpp
+  src/coach/support.cpp
 )
 
 set(AI_SOURCES

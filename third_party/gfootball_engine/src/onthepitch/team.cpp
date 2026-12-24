@@ -39,6 +39,7 @@ Team::Team(int id, Match *match, TeamData *teamData, float aiDifficulty)
   if (GetScenarioConfig().ManagerMode()) {
     const auto& cfg = GetScenarioConfig();
     ApplyTactics(cfg.tactics[id], false);
+    coaching.plan = cfg.plans[id];
   }
 
   teamController = new TeamAIController(this);
@@ -261,6 +262,11 @@ void Team::SetFadingTeamPossessionAmount(float value) {
 void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
                               const char *kind, Player *target) {
   if (kind) match->RecordFact(kind, player, target, touchType);
+  if (GetScenarioConfig().ManagerMode() && player) {
+    bool pass = kind && !strcmp(kind, "Pass");
+    bool kicked = pass || (kind && (!strcmp(kind, "Shot") || !strcmp(kind, "Emergency")));
+    match->control.touch(id, player->squadIndex, pass, kicked, match->physicsTick);
+  }
   DO_VALIDATION;
   lastTouchPlayer = player;
   player->SetLastTouchTime_ms(match->GetActualTime_ms());

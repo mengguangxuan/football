@@ -49,6 +49,8 @@ class Team {
     void ApplyLineup(const manager::Lineup& next, int count, bool interval);
     void ProcessLineup(EnvState* state);
     void RefreshSelection();
+    manager::coach::TeamState coaching;
+    void CoachSupport(Player* player, const Vector3& base, Vector3& target);
     void ApplyTactics(const manager::TacticValues& values, bool refresh = true);
 
     void InitPlayers(boost::intrusive_ptr<Node> fullbodyNode,

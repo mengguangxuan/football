@@ -1,0 +1,43 @@
+#pragma once
+#include "../coach/allocate.hpp"
+#include <cassert>
+
+inline void testCoach() {
+  using namespace manager::coach;
+  Control ctl;
+  ctl.sample(0,5,false,1);
+  assert(ctl.owner<0);
+  ctl.sample(0,5,false,2);
+  assert(ctl.owner==0 && ctl.player==5);
+  ctl.touch(0,5,true,true,3);
+  ctl.sample(0,5,false,3);
+  ctl.sample(0,5,false,4);
+  assert(ctl.owner==0 && ctl.player<0);
+  ctl.touch(1,4,false,false,5);
+  ctl.sample(1,4,false,5);
+  ctl.sample(1,4,false,6);
+  assert(ctl.owner==1 && ctl.turnover==7);
+  Frame f;
+  f.attack=true; f.carrier=5; f.carrierSlot=5; f.tick=20;
+  f.ball={16,-18}; f.offside=36;
+  f.own[1]={1,{13,-23},7}; f.own[4]={4,{13,23},7};
+  f.own[5]={5,f.ball,7}; f.own[9]={9,{24,24},7};
+  TeamState s;
+  s.plan.lanes[1]=Left; s.plan.lanes[4]=Right;
+  Rule r;
+  r.action=Overlap; r.side=2; r.bias=1; r.target={Positions,18};
+  r.carrier=1; r.who={Positions,32}; r.qualified=32;
+  s.plan.rules.push_back(r);
+  s.plan.limits.push_back({r.target,Overlap,1});
+  allocate(f,s,true);
+  assert(s.runs[4].action==Overlap && s.runs[1].action<0 && s.runs[4].goal().y>=27);
+  f.carrier=-1; f.carrierSlot=-1; f.ball.y=0;
+  allocate(f,s,true);
+  assert(s.advice[4].source[Overlap]<0 && s.runs[4].action==Overlap);
+  s.plan.limits[0].maximum=0;
+  allocate(f,s,true);
+  assert(s.runs[4].action<0);
+  assert(passClass({28,28},{41,-14})==Cross);
+  assert(passClass({28,28},{35,-14})==SwitchPlay);
+  assert(passClass({28,28},{35,-12})<0);
+}

@@ -34,6 +34,7 @@ void DefaultOffenseStrategy::RequestInput(ElizaController *controller,
   Vector3 desiredPosition = controller->GetTeam()->GetController()->GetAdaptedFormationPosition(
       static_cast<Player*>(controller->GetPlayer()), true);
 
+  const Vector3 anchor = desiredPosition;
   if (offensiveComponents) {
     DO_VALIDATION;
     // support position
@@ -49,9 +50,14 @@ void DefaultOffenseStrategy::RequestInput(ElizaController *controller,
         makeRun = true;
       }
     }
+    auto* runner = static_cast<Player*>(controller->GetPlayer());
+    auto& coaching = controller->GetTeam()->coaching;
+    if (!coaching.plan.rules.empty() && coaching.runs[runner->squadIndex].action >= 0) makeRun = false;
     Vector3 supportPosition = controller->GetSupportPosition_ForceField(mentalImage, desiredPosition, makeRun);
     desiredPosition = desiredPosition * (1.0f - attackBias) + supportPosition * attackBias;
   }
+
+  controller->GetTeam()->CoachSupport(static_cast<Player*>(controller->GetPlayer()), anchor, desiredPosition);
 
   if (defensiveComponents) {
     DO_VALIDATION;
