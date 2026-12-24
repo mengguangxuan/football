@@ -92,6 +92,33 @@ class GameEnv_Python : public GameEnv {
     return result;
   }
 
+  void trace_manager(int side, int player, int start, int end) {
+    ContextHolder c(this);
+    auto* m = GetGameTask()->GetMatch();
+    manager::require(side>=0 && side<2 && player>=-1 &&
+      player<int(m->GetTeam(side)->GetSquad().size()) && start>=0 && end>=start, "invalid trace");
+    auto& trace = m->coachTrace;
+    trace.side=side; trace.player=player; trace.start=start; trace.end=end;
+  }
+
+  bp::dict manager_trace() {
+    ContextHolder c(this);
+    const auto& trace = GetGameTask()->GetMatch()->coachTrace;
+    bp::dict result;
+    bp::list rows;
+    for (const auto& r:trace.rows) {
+      bp::dict d;
+      d["tick"]=r.tick; d["matchTimeMs"]=r.ms; d["side"]=r.side; d["squadIndex"]=r.id;
+      d["stage"]=r.stage;
+      if (r.action>=0) d["action"]=manager::coach::actions[r.action];
+      if (r.rule>=0) d["rule"]=r.rule;
+      d["before"]=r.before; d["after"]=r.after;
+      rows.append(d);
+    }
+    result["rows"]=rows; result["truncated"]=trace.truncated;
+    return result;
+  }
+
   bp::dict manager_report() {
     ContextHolder c(this);
     return manager::Report(GetGameTask()->GetMatch());
@@ -209,6 +236,8 @@ BOOST_PYTHON_MODULE(_gameplayfootball) {
       .def("manager_status", &GameEnv_Python::manager_status)
       .def("advance_manager", &GameEnv_Python::advance_manager)
       .def("resume_manager", &GameEnv_Python::resume_manager)
+      .def("trace_manager", &GameEnv_Python::trace_manager)
+      .def("manager_trace", &GameEnv_Python::manager_trace)
       .def("manager_report", &GameEnv_Python::manager_report)
       .def("take_manager_events", &GameEnv_Python::take_manager_events)
       .def("take_facts", &GameEnv_Python::take_facts_python)

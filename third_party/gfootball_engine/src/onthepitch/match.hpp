@@ -19,6 +19,7 @@
 #define _HPP_MATCH
 
 #include "team.hpp"
+#include "../coach/trace.hpp"
 #include "ball.hpp"
 #include "referee.hpp"
 #include "officials.hpp"
@@ -64,6 +65,7 @@ class Match {
     void Exit();
     int physicsTick = 0, frameTicks = 0;
     manager::coach::Control control;
+    manager::coach::Trace coachTrace;
     void PlanRuns();
     void ObserveControl();
     int windowId = 0, windowSerial = 0;

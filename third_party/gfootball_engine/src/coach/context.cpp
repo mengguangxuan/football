@@ -54,6 +54,30 @@ void Match::PlanRuns() {
       else second=std::max(second,pos.x);
     }
     f.offside=std::max(0.f,std::max(second,f.ball.x));
-    allocate(f,s,physicsTick%10==0 || control.turnover==physicsTick);
+    bool start=physicsTick%10==0 || control.turnover==physicsTick;
+    for (const auto& p:f.own) if (p.id>=0) {
+      auto& run=s.runs[p.id];
+      if (run.action!=Overlap) continue;
+      for (const auto& m:f.own) if (m.id==run.reference) {
+        if (!run.ahead && p.pos.x>m.pos.x &&
+            (p.pos.y-m.pos.y)*(run.end.y>0 ? 1 : -1)>=2) run.outside=1;
+        run.ahead=p.pos.x>m.pos.x;
+      }
+      if (distance(p.pos,run.end)<=1)
+        coachTrace.add(physicsTick,GetMatchTime_ms(),side,p.id,
+            run.outside ? "OverlapCompleted" : "MissedOutside",Overlap,run.rule);
+    }
+    allocate(f,s,start);
+    if (coachTrace.side==side && start)
+      for (const auto& p:f.own) if (p.id>=0) {
+        const auto& run=s.runs[p.id];
+        for (int a:{Overlap,DropDeep}) {
+          int rule=s.advice[p.id].source[a];
+          if (rule<0) continue;
+          const char* stage=run.action!=a ? "NotAllocated" :
+              run.start==physicsTick ? "Started" : "Running";
+          coachTrace.add(physicsTick,GetMatchTime_ms(),side,p.id,stage,a,rule);
+        }
+      }
   }
 }

@@ -266,6 +266,8 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
     bool pass = kind && !strcmp(kind, "Pass");
     bool kicked = pass || (kind && (!strcmp(kind, "Shot") || !strcmp(kind, "Emergency")));
     match->control.touch(id, player->squadIndex, pass, kicked, match->physicsTick);
+    if (kicked) match->coachTrace.add(match->physicsTick,match->GetMatchTime_ms(),id,
+        player->squadIndex,pass ? "PassTouch" : "ShotOrClearance");
   }
   DO_VALIDATION;
   lastTouchPlayer = player;

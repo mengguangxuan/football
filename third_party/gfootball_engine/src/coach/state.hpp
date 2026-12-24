@@ -6,9 +6,10 @@ struct Point { float x = 0, y = 0; };
 struct Run {
   int action = -1, start = 0, reference = -1, second = 0, blocked = 0, rule = -1;
   Point via, end;
+  int ahead = 0, outside = 0;
   Point goal() const { return second ? end : via; }
   template<class S> void process(S* s, int n, const Plan& plan) {
-    for (int* v : {&action,&start,&reference,&second,&blocked,&rule}) s->process(*v);
+    for (int* v : {&action,&start,&reference,&second,&blocked,&rule,&ahead,&outside}) s->process(*v);
     for (float* v : {&via.x,&via.y,&end.x,&end.y}) {
       s->process(*v); require(std::isfinite(*v), "invalid route");
     }

@@ -9,6 +9,7 @@ void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
   Run& r=coaching.runs[p->squadIndex];
   int d=-GetDynamicSide();
   auto bounds=shape::supportRange(p->GetFormationEntry().role,false);
+  float originalY=-d*target.coords[1];
   if (r.action<0) {
     auto b=coaching.advice[p->squadIndex].bias[StayWide];
     if (!b) return;
@@ -32,4 +33,11 @@ void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
   target.coords[1]=clamp(target.coords[1],base.coords[1]-bounds.lateral,base.coords[1]+bounds.lateral);
   target.coords[1]=clamp(target.coords[1],-pitchHalfH,pitchHalfH);
   target.coords[0]=clamp(target.coords[0],-pitchHalfW,pitchHalfW);
+  auto& trace=match->coachTrace;
+  if (r.action<0)
+    trace.add(match->physicsTick,match->GetMatchTime_ms(),id,p->squadIndex,"SupportY",StayWide,
+              coaching.advice[p->squadIndex].source[StayWide],originalY,-d*target.coords[1]);
+  else
+    trace.add(match->physicsTick,match->GetMatchTime_ms(),id,p->squadIndex,"RunX",r.action,
+              r.rule,d*p->GetPosition().coords[0],d*target.coords[0]);
 }

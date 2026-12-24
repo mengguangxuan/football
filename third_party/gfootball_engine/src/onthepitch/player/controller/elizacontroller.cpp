@@ -433,7 +433,11 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
       if (!team->coaching.plan.rules.empty() && match->control.owner==1-team->GetID() &&
           match->control.player==opp->squadIndex) {
         int b=team->coaching.advice[CastPlayer()->squadIndex].bias[manager::coach::Press];
+        auto before=huntDistanceThreshold;
         huntDistanceThreshold *= 1.f+.2f*b;
+        auto rule=team->coaching.advice[CastPlayer()->squadIndex].source[manager::coach::Press];
+        if (rule>=0) match->coachTrace.add(match->physicsTick,match->GetMatchTime_ms(),team->GetID(),
+            CastPlayer()->squadIndex,"HuntDistance",manager::coach::Press,rule,before,huntDistanceThreshold);
       }
 
       if (forceMagnet) {
@@ -914,6 +918,9 @@ void ElizaController::GetOnTheBallCommands(
     for (const auto& opp:opponentPlayerImages)
       if ((next-opp.position-opp.movement*.25f).Get2D().GetLength()<1) safe=false;
     if (safe || advice.bias[Dribble]<0) adjustedThreshold+=.05f*advice.bias[Dribble];
+    if (advice.source[Dribble]>=0)
+      match->coachTrace.add(match->physicsTick,match->GetMatchTime_ms(),team->GetID(),
+        CastPlayer()->squadIndex,"PassThreshold",Dribble,advice.source[Dribble],passThreshold,adjustedThreshold);
   }
   const int forward=-team->GetDynamicSide();
   float line=adjust ? forward*AI_GetOffsideLine(match,_mentalImage,1-team->GetID(),0) : 0;
@@ -982,13 +989,21 @@ void ElizaController::GetOnTheBallCommands(
             if (type==e_FunctionType_LongPass) dest.x+=dist*.2f;
             int category=passClass(view(player->GetPosition()),dest);
             int bias=category<0 ? 0 : advice.bias[category];
-            if (!original && bias<=0) continue;
+            // A preference must not remove unrelated native passes or admit
+            // a different pass type for an unrelated receiver.
+            bool native=original && type==mateRating.passType;
+            if (!native && bias<=0) continue;
             float odds=type==e_FunctionType_ShortPass ? passingOddsShort :
                 type==e_FunctionType_LongPass ? passingOddsLong : passingOddsHigh;
-            if (odds<=passMinimum || odds<=0 || view(pos).x>line ||
-                std::abs(dest.x)>pitchHalfW || std::abs(dest.y)>pitchHalfH) continue;
-            float score=(tacticalDiffRating*tacticalDiffWeight+odds*passWeight-oneTouchIsHard)
-                        /totalWeight2+.08f*bias;
+            if (odds<=passMinimum) continue;
+            bool safe=odds>0 && view(pos).x<=line && std::abs(dest.x)<=pitchHalfW && std::abs(dest.y)<=pitchHalfH;
+            if (!safe && (!native || totalRating<=passThreshold)) continue;
+            float base=native ? totalRating :
+                (tacticalDiffRating*tacticalDiffWeight+odds*passWeight-oneTouchIsHard)/totalWeight2;
+            float score=base+(safe ? .08f*bias : 0);
+            if (bias && safe)
+              match->coachTrace.add(match->physicsTick,match->GetMatchTime_ms(),team->GetID(),
+                CastPlayer()->squadIndex,"PassScore",category,advice.source[category],base,score);
             if (score>preferredScore && score>adjustedThreshold) {
               preferredScore=score;
               preferred=mateRating; preferred.passType=type; preferred.passRating=odds;

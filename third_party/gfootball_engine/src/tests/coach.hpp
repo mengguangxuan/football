@@ -37,6 +37,13 @@ inline void testCoach() {
   s.plan.limits[0].maximum=0;
   allocate(f,s,true);
   assert(s.runs[4].action<0);
+  s.plan.limits={{{Players,18},Overlap,1},{{Players,48},Overlap,1}};
+  Run trial; trial.action=Overlap; trial.end={20,23};
+  s.runs[4]=trial; trial.end={10,-22};
+  assert(!allowed(f,s,1,trial) && !allowed(f,s,5,trial));
+  s.runs[4]={}; s.runs[1]=trial;
+  trial.end={11,-16};
+  assert(allowed(f,s,5,trial));
   assert(passClass({28,28},{41,-14})==Cross);
   assert(passClass({28,28},{35,-14})==SwitchPlay);
   assert(passClass({28,28},{35,-12})<0);
