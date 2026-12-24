@@ -41,7 +41,7 @@ inline void allocate(const Frame& f, TeamState& s, bool start) {
     for (const auto& m:f.own) if (m.id>=0 && m.id==r.reference) valid=true;
     if (!r.second && distance(p.pos,r.via)<=1) r.second=1;
     if (f.attack && valid && p.id!=f.carrier && f.tick-r.start<500 &&
-        r.blocked<30 && distance(p.pos,r.end)>1 && allowed(f,s,c.slot,r))
+        (!r.blocked || f.tick-r.blocked<30) && distance(p.pos,r.end)>1 && allowed(f,s,c.slot,r))
       s.runs[p.id]=r;
     else s.ready[p.id][r.action-Overlap]=f.tick+100;
   }

@@ -20,6 +20,7 @@ void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
     target.coords[1]+=d*(lane==Right ? -3 : 3)*b;
   } else {
     auto goal=r.goal();
+    auto ordinary=target;
     target=Vector3(d*goal.x,-d*goal.y,0);
     if (r.action==Overlap) bounds.ahead=22;
     else bounds.back=12;
@@ -27,8 +28,20 @@ void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
     float line=d*AI_GetOffsideLine(match,match->GetMentalImage(0),1-id,240)-.08f;
     float x=d*base.coords[0];
     target.coords[0]=d*std::min(line,clamp(goal.x,x-bounds.back,x+bounds.ahead));
-    r.blocked = std::abs(target.coords[0]-d*goal.x)>1 ||
-        std::abs(target.coords[1]-base.coords[1])>bounds.lateral+1 ? r.blocked+1 : 0;
+    // A moving anchor can put the entire permitted range ahead of a
+    // dropping player. Never redirect a retreat into an extra forward run.
+    float from=d*p->GetPosition().coords[0], to=d*target.coords[0];
+    bool reversed=(goal.x-from)*(to-from)<0;
+    bool blocked=reversed || std::abs(to-goal.x)>1 ||
+        std::abs(target.coords[1]-base.coords[1])>bounds.lateral+1;
+    if (!blocked) r.blocked=0;
+    else if (!r.blocked) r.blocked=match->physicsTick;
+    if (reversed) {
+      match->coachTrace.add(match->physicsTick,match->GetMatchTime_ms(),id,p->squadIndex,
+                            "AnchorBlocked",r.action,r.rule,from,to);
+      target=ordinary;
+      return;
+    }
   }
   target.coords[1]=clamp(target.coords[1],base.coords[1]-bounds.lateral,base.coords[1]+bounds.lateral);
   target.coords[1]=clamp(target.coords[1],-pitchHalfH,pitchHalfH);
