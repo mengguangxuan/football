@@ -905,7 +905,7 @@ void ElizaController::GetOnTheBallCommands(
   if (!team->coaching.plan.rules.empty() && match->control.owner==team->GetID() &&
       match->control.player==CastPlayer()->squadIndex)
     advice=team->coaching.advice[CastPlayer()->squadIndex];
-  bool adjust=advice.bias[Cross] || advice.bias[SwitchPlay] || advice.bias[Dribble];
+  bool adjust=advice.bias[Cross] || advice.bias[SwitchPlay] || advice.bias[ThroughBall] || advice.bias[Dribble];
   float adjustedThreshold=passThreshold;
   Vector3 dribbleDirection=rawInputDirection;
   float dribbleVelocity=rawInputVelocityFloat;
@@ -952,7 +952,7 @@ void ElizaController::GetOnTheBallCommands(
       mateRating.tacticalRating = mateTacticalRating;
 
       bool original=mateTacticalRating > tacticalRating + tacticalImprovementThreshold;
-      if (original || advice.bias[Cross]>0 || advice.bias[SwitchPlay]>0) {
+      if (original || advice.bias[Cross]>0 || advice.bias[SwitchPlay]>0 || advice.bias[ThroughBall]>0) {
         DO_VALIDATION;
 
         float tacticalDiffRating = mateRating.tacticalRating - tacticalRating;
@@ -988,6 +988,8 @@ void ElizaController::GetOnTheBallCommands(
             auto dest=view(pos+mates[i]->GetMovement()*.5f);
             if (type==e_FunctionType_LongPass) dest.x+=dist*.2f;
             int category=passClass(view(player->GetPosition()),dest);
+            if (category<0 && type==e_FunctionType_LongPass &&
+                throughBall(view(player->GetPosition()),view(pos),dest,line)) category=ThroughBall;
             int bias=category<0 ? 0 : advice.bias[category];
             // A preference must not remove unrelated native passes or admit
             // a different pass type for an unrelated receiver.

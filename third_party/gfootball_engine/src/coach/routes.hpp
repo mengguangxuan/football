@@ -14,7 +14,7 @@ inline void propose(const Frame& f, int slot, const TeamState& s, std::vector<Ca
   const auto& p=f.own[slot];
   const auto& a=s.advice[p.id];
   auto attempt = [&](int kind, Point via, Point end, int mate) {
-    if (std::abs(end.y)>35 || std::abs(end.x)>54 || end.x>f.offside-.08f) return;
+    if (std::abs(end.y)>35 || std::abs(end.x)>54 || (kind!=RunInBehind && end.x>f.offside-.08f)) return;
     float cost=distance(p.pos,via)+distance(via,end);
     if (cost>p.speed*5) return;
     for (const auto& m:f.own)
@@ -29,14 +29,23 @@ inline void propose(const Frame& f, int slot, const TeamState& s, std::vector<Ca
     if (score>=.55f)
       out.push_back({slot,{kind,f.tick,mate,kind==DropDeep,0,a.source[kind],via,end},score});
   };
-  if (a.source[DropDeep]>=0 && f.tick>=s.ready[p.id][1]) {
+  if (a.source[DropDeep]>=0 && f.tick>=s.ready[p.id][runIndex(DropDeep)]) {
     for (int dx:{4,7,10}) for (int dy:{0,3,-3}) {
       Point q{p.pos.x-dx,p.pos.y+dy};
       attempt(DropDeep,q,q,-1);
     }
   }
+  // Approach the line onside and attack the channel once the ball is released.
+  if (a.source[RunInBehind]>=0 && f.carrier>=0 && f.tick>=s.ready[p.id][runIndex(RunInBehind)] &&
+      p.pos.x<=f.offside && f.offside<51 && f.offside>f.ball.x) {
+    for (int dy:{0,4,-4,7,-7}) {
+      Point via{std::max(p.pos.x,f.offside-.8f),p.pos.y+dy};
+      Point end{std::min(53.f,f.offside+6),via.y};
+      attempt(RunInBehind,via,end,-1);
+    }
+  }
   int side=s.plan.lanes[slot];
-  if (!side || a.source[Overlap]<0 || f.tick<s.ready[p.id][0]) return;
+  if (!side || a.source[Overlap]<0 || f.tick<s.ready[p.id][runIndex(Overlap)]) return;
   const Athlete* ref=nullptr;
   for (const auto& m:f.own)
     if (m.id>=0 && m.pos.x>=p.pos.x+3 && lane(m.pos.y)==side &&

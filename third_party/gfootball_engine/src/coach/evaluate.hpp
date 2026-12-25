@@ -26,7 +26,7 @@ struct Frame {
       if (!r.target.matches(slot,p.id) || (r.score && score != r.score) ||
           (r.phase && phase != r.phase) || (r.side && r.side != relative) ||
           (r.within >= 0 && distance(p.pos,ball)>r.within)) continue;
-      if (k == Press ? attack || carrier < 0 : !attack || ((k < Overlap) != (carrier==p.id))) continue;
+      if (k == Press ? attack || carrier < 0 : !attack || (withBall(k) != (carrier==p.id))) continue;
       if (r.carrier && (carrierSlot < 0 || !r.who.matches(carrierSlot,carrier) ||
           (r.qualified >= 0 && !(r.qualified & (1 << carrier))))) continue;
       int& prev = out.source[k];
@@ -39,6 +39,10 @@ struct Frame {
     return out;
   }
 };
+// Receiver must still be onside at release. The predicted ball can cross the line.
+inline bool throughBall(Point from, Point receiver, Point dest, float line) {
+  return receiver.x<=line && dest.x>line && dest.x>=receiver.x+2 && dest.x>=from.x+5;
+}
 inline int passClass(Point p, Point q) {
   if (3*p.x>=55 && std::abs(p.y)>=20.15f && q.x>=38.5f &&
       std::abs(q.y)<=20.15f && std::abs(p.y)-std::abs(q.y)>=5) return Cross;

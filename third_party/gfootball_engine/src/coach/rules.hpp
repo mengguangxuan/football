@@ -2,7 +2,10 @@
 #include "../manager_rules.hpp"
 
 namespace manager { namespace coach {
-enum Action { Cross, SwitchPlay, Dribble, Overlap, DropDeep, StayWide, Press, Count };
+enum Action { Cross, SwitchPlay, Dribble, Overlap, DropDeep, StayWide, Press, ThroughBall, RunInBehind, Count };
+inline bool withBall(int a) { return a==Cross || a==SwitchPlay || a==Dribble || a==ThroughBall; }
+inline bool isRun(int a) { return a==Overlap || a==DropDeep || a==RunInBehind; }
+inline int runIndex(int a) { return a==Overlap ? 0 : a==DropDeep ? 1 : 2; }
 enum Scope { Everyone, Positions, FormationPositions, Players };
 enum Lane { Centre, Left, Right };
 
@@ -30,9 +33,9 @@ struct Rule {
     require(target.valid(n) && who.valid(n) && action >= 0 && action < Count &&
             bias >= -1 && bias <= 1 && score >= 0 && score <= 3 && phase >= 0 && phase <= 2 &&
             side >= 0 && side <= 2 && std::isfinite(within) && (within == -1 || within >= 0) &&
-            (action >= Overlap || (!side && within < 0)) && qualified >= -1 && qualified < (1 << n) &&
+            (!withBall(action) || (!side && within < 0)) && qualified >= -1 && qualified < (1 << n) &&
             ((!carrier && who.scope == Everyone && qualified < 0) ||
-             (carrier == 1 && action >= Overlap && action <= StayWide)), "invalid coach rule");
+             (carrier == 1 && !withBall(action) && action != Press)), "invalid coach rule");
   }
   template<class S> void process(S* s) {
     target.process(s); who.process(s);
@@ -45,7 +48,7 @@ struct Limit {
   Selector group;
   int action = Overlap, maximum = 0;
   void check(int n) const {
-    require(group.valid(n) && (action == Overlap || action == DropDeep) &&
+    require(group.valid(n) && isRun(action) &&
             maximum >= 0 && maximum <= slots, "invalid run limit");
   }
   template<class S> void process(S* s) {

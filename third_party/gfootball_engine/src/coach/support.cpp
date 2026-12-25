@@ -22,10 +22,11 @@ void Team::CoachSupport(Player* p, const Vector3& base, Vector3& target) {
     auto goal=r.goal();
     auto ordinary=target;
     target=Vector3(d*goal.x,-d*goal.y,0);
-    if (r.action==Overlap) bounds.ahead=22;
+    if (r.action!=DropDeep) bounds.ahead=22;
     else bounds.back=12;
     bounds.lateral=10;
     float line=d*AI_GetOffsideLine(match,match->GetMentalImage(0),1-id,240)-.08f;
+    if (r.action==RunInBehind && r.second) line=pitchHalfW;
     float x=d*base.coords[0];
     target.coords[0]=d*std::min(line,clamp(goal.x,x-bounds.back,x+bounds.ahead));
     // A moving anchor can put the entire permitted range ahead of a

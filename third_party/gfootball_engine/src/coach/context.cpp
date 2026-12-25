@@ -71,7 +71,7 @@ void Match::PlanRuns() {
     if (coachTrace.side==side && start)
       for (const auto& p:f.own) if (p.id>=0) {
         const auto& run=s.runs[p.id];
-        for (int a:{Overlap,DropDeep}) {
+        for (int a:{Overlap,DropDeep,RunInBehind}) {
           int rule=s.advice[p.id].source[a];
           if (rule<0) continue;
           const char* stage=run.action!=a ? "NotAllocated" :

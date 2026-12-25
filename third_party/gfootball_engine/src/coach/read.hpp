@@ -3,7 +3,7 @@
 namespace coach {
 constexpr const char* scopes[] = {"Everyone","Positions","FormationPositions","Players"};
 constexpr const char* lanes[] = {"Centre","Left","Right"};
-constexpr const char* actions[] = {"Cross","SwitchPlay","Dribble","Overlap","DropDeep","StayWide","Press"};
+constexpr const char* actions[] = {"Cross","SwitchPlay","Dribble","Overlap","DropDeep","StayWide","Press","ThroughBall","RunInBehind"};
 constexpr const char* phases[] = {"","Transition","Settled"};
 constexpr const char* sides[] = {"","Strong","Weak"};
 constexpr const char* scores[] = {"","Leading","Level","Trailing"};
@@ -29,7 +29,7 @@ static Selector select(bp::dict d, int n) {
   return {scope, mask(bp::extract<bp::list>(d["indices"]), scope == Players ? n : slots)};
 }
 static const char* branch(int a) {
-  return a == Press ? "Defend" : a < Overlap ? "WithBall" : "Support";
+  return a == Press ? "Defend" : withBall(a) ? "WithBall" : "Support";
 }
 static Rule readRule(bp::dict row, int n) {
   Rule r;

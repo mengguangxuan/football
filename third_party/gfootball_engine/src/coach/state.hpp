@@ -13,7 +13,7 @@ struct Run {
     for (float* v : {&via.x,&via.y,&end.x,&end.y}) {
       s->process(*v); require(std::isfinite(*v), "invalid route");
     }
-    require(action == -1 || ((action == Overlap || action == DropDeep) &&
+    require(action == -1 || (isRun(action) &&
         reference >= -1 && reference < n && rule >= 0 && rule < int(plan.rules.size()) &&
         plan.rules[rule].action == action), "invalid saved run");
   }
@@ -25,11 +25,11 @@ struct Advice {
 struct TeamState {
   Plan plan;
   Run runs[max_squad];
-  int ready[max_squad][2]{};
+  int ready[max_squad][3]{};
   Advice advice[max_squad];
   void clear() {
     for (auto& run : runs) run = {};
-    for (auto& pair : ready) pair[0] = pair[1] = 0;
+    for (auto& row : ready) for (auto& step : row) step = 0;
     for (auto& a : advice) a = {};
   }
   template<class S> void process(S* s, int n) {
