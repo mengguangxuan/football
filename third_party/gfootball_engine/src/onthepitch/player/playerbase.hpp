@@ -45,7 +45,7 @@ class PlayerBase {
     // go back to bench/take a shower
     virtual void Deactivate();
 
-    void ResetPosition(const Vector3 &newPos, const Vector3 &focusPos) { DO_VALIDATION; humanoid->ResetPosition(newPos, focusPos); }
+    void ResetPosition(const Vector3 &newPos, const Vector3 &focusPos, float speed = 0) { DO_VALIDATION; humanoid->ResetPosition(newPos, focusPos, speed); }
     void OffsetPosition(const Vector3 &offset) { DO_VALIDATION; humanoid->OffsetPosition(offset); }
 
     inline int GetFrameNum() { DO_VALIDATION; return humanoid->GetFrameNum(); }

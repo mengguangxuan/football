@@ -778,15 +778,15 @@ void HumanoidBase::SetOffset(BodyPart body_part, float bias,
   biasedOffset.orientation = orientation;
 }
 
-int HumanoidBase::GetIdleMovementAnimID() {
+int HumanoidBase::GetIdleMovementAnimID(e_Velocity velocity) {
   DO_VALIDATION;
   CrudeSelectionQuery query;
   query.byFunctionType = true;
   query.functionType = e_FunctionType_Movement;
   query.byIncomingVelocity = true;
-  query.incomingVelocity = e_Velocity_Idle;
+  query.incomingVelocity = velocity;
   query.byOutgoingVelocity = true;
-  query.outgoingVelocity = e_Velocity_Idle;
+  query.outgoingVelocity = velocity;
 
   DataSet dataSet;
   anims->CrudeSelection(dataSet, query);
@@ -797,10 +797,10 @@ int HumanoidBase::GetIdleMovementAnimID() {
   SetIncomingBodyDirectionSimilarityPredicate(Vector3(0, -1, 0));
   std::stable_sort(dataSet.begin(), dataSet.end(), boost::bind(&Humanoid::CompareIncomingBodyDirectionSimilarity, this, _1, _2));
 
-  SetIncomingVelocitySimilarityPredicate(e_Velocity_Idle);
+  SetIncomingVelocitySimilarityPredicate(velocity);
   std::stable_sort(dataSet.begin(), dataSet.end(), boost::bind(&Humanoid::CompareIncomingVelocitySimilarity, this, _1, _2));
 
-  SetMovementSimilarityPredicate(Vector3(0, -1, 0), e_Velocity_Idle);
+  SetMovementSimilarityPredicate(Vector3(0, -1, 0), velocity);
   SetBodyDirectionSimilarityPredicate(spatialState.position + Vector3(0, -10, 0).GetRotated2D(spatialState.angle)); // lookat
   std::stable_sort(dataSet.begin(), dataSet.end(), boost::bind(&HumanoidBase::CompareBodyDirectionSimilarity, this, _1, _2));
 
@@ -812,7 +812,7 @@ int HumanoidBase::GetIdleMovementAnimID() {
 }
 
 void HumanoidBase::ResetPosition(const Vector3 &newPos,
-                                 const Vector3 &focusPos) {
+                                 const Vector3 &focusPos, float speed) {
   DO_VALIDATION;
 
   startPos = newPos;
@@ -844,12 +844,17 @@ void HumanoidBase::ResetPosition(const Vector3 &newPos,
   spatialState.bodyAngle = 0;
   spatialState.foot = e_Foot_Right;
 
-  int idleAnimID = GetIdleMovementAnimID();
-  currentAnim.id = idleAnimID;
+  if (speed > 0) {
+    spatialState.enumVelocity = FloatToEnumVelocity(speed);
+    spatialState.floatVelocity = speed;
+    spatialState.actualMovement = spatialState.physicsMovement = spatialState.animMovement =
+        spatialState.movement = spatialState.directionVec * speed;
+  }
+  currentAnim.id = GetIdleMovementAnimID(spatialState.enumVelocity);
   currentAnim.anim = anims->GetAnim(currentAnim.id);
   currentAnim.positions.clear();
   currentAnim.positions = match->GetAnimPositionCache(currentAnim.anim);
-  currentAnim.frameNum =
+  currentAnim.frameNum = speed > 0 ? 0 :
       boostrandom(0, currentAnim.anim->GetEffectiveFrameCount() - 1);
   currentAnim.touchFrame = -1;
   currentAnim.originatingInterrupt = e_InterruptAnim_None;

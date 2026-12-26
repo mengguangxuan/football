@@ -31,6 +31,7 @@ using namespace boost::interprocess;
 using std::string;
 
 #include "src/manager_bindings.hpp"
+#include "src/manager_rehearsal.hpp"
 
 class GameEnv_Python : public GameEnv {
  public:
@@ -79,6 +80,20 @@ class GameEnv_Python : public GameEnv {
     }
     PyEval_RestoreThread(saved);
     return manager::Status(GetGameTask()->GetMatch());
+  }
+
+  bp::dict start_rehearsal(bp::list teams, int owner, int holder, int age, int difference) {
+    ContextHolder c(this);
+    auto* m = GetGameTask()->GetMatch();
+    manager::require(scenario_config.ManagerMode() && !scenario_config.collectStats &&
+      m->GetMatchPhase() == e_MatchPhase_PreMatch && !m->physicsTick, "fresh practice match required");
+    // Let the normal referee setup finish once. Replace the kick-off positions
+    // and all possession/AI history before exposing the first frame.
+    AdvanceManager(0, false);
+    for (int n=0; n<300 && !m->IsInPlay(); ++n) ManagerTick();
+    manager::require(m->IsInPlay() && !m->IsInSetPiece(), "failed to enter open play");
+    manager::StageRehearsal(m, teams, owner, holder, age, difference);
+    return manager::Status(m);
   }
 
   bp::dict resume_manager(int window, bp::list changes) {
@@ -234,6 +249,7 @@ BOOST_PYTHON_MODULE(_gameplayfootball) {
       .def("sticky_action_state", &GameEnv_Python::sticky_action_state)
       .def("step", &GameEnv_Python::step_python)
       .def("manager_status", &GameEnv_Python::manager_status)
+      .def("start_rehearsal", &GameEnv_Python::start_rehearsal)
       .def("advance_manager", &GameEnv_Python::advance_manager)
       .def("resume_manager", &GameEnv_Python::resume_manager)
       .def("trace_manager", &GameEnv_Python::trace_manager)

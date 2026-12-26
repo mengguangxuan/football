@@ -66,6 +66,7 @@ class Match {
     int physicsTick = 0, frameTicks = 0;
     manager::coach::Control control;
     manager::coach::Trace coachTrace;
+    void PrimeRehearsal(int owner, int slot, int age);
     void PlanRuns();
     void ObserveControl();
     int windowId = 0, windowSerial = 0;

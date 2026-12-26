@@ -258,8 +258,8 @@ class HumanoidBase {
 
     Vector3 GetGeomPosition() { DO_VALIDATION; return humanoidNode->GetPosition(); }
 
-    int GetIdleMovementAnimID();
-    void ResetPosition(const Vector3 &newPos, const Vector3 &focusPos);
+    int GetIdleMovementAnimID(e_Velocity velocity = e_Velocity_Idle);
+    void ResetPosition(const Vector3 &newPos, const Vector3 &focusPos, float speed = 0);
     void OffsetPosition(const Vector3 &offset);
     void TripMe(const Vector3 &tripVector, int tripType);
 

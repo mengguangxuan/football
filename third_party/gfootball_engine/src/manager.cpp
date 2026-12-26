@@ -34,6 +34,30 @@ void Team::RefreshSelection() {
   throw std::logic_error("no active players");
 }
 
+void Match::PrimeRehearsal(int owner, int slot, int age) {
+  Player* p = teams[owner]->GetAllPlayers()[slot];
+  designatedPossessionPlayer = p;
+  bestPossessionTeam = teams[owner];
+  mentalImages.emplace_back(this);
+  Mirror(false,true,false);
+  teams[0]->UpdatePossessionStats();
+  Mirror(true,true,true);
+  teams[1]->UpdatePossessionStats();
+  Mirror(true,false,true);
+  for (int side : {0,1}) {
+    teams[side]->SetFadingTeamPossessionAmount(side == owner ? 1.35f : .65f);
+    teams[side]->UpdateDesignatedTeamPossessionPlayer();
+  }
+  Mirror(false,true,false);
+  teams[owner]->SetLastTouchPlayer(p, e_TouchType_Intentional_Nonkicked, nullptr);
+  Mirror(false,true,false);
+  control = {};
+  control.last = control.owner = owner;
+  control.player = p->squadIndex;
+  control.candidate = owner * manager::max_squad + p->squadIndex;
+  control.turnover = physicsTick + 1 - age;
+}
+
 void Match::RefreshSelection() {
   for (auto* team : teams) team->RefreshSelection();
   if (!designatedPossessionPlayer || !designatedPossessionPlayer->IsActive())
