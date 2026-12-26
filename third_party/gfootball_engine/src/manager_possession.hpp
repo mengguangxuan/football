@@ -53,7 +53,7 @@ struct Possession {
   std::array<int, 2> controlled{};
   std::array<BallMovement, 2> movement;
   BallSample lastControl, current;
-  int controller = -1, emergency = 0, nearby = 0, cross = 0;
+  int controller = -1, emergency = 0, nearby = 0, cross = 0, throughTarget = -1;
   int live = 0, contested = 0, loose = 0, releaseTick = -1;
   int lastExclusive = -1;
   int owner = -1, passer = -1, provider = -1, receiver = -1, shooter = -1, assist = -1;
@@ -66,6 +66,8 @@ struct Possession {
     s->process(emergency);
     s->process(nearby);
     s->process(cross);
+    s->process(throughTarget);
+    require(throughTarget >= -1 && throughTarget < max_squad, "invalid through target");
     current.process(s);
     for (auto& p : players) p.process(s);
     for (int* n : {&controlled[0], &controlled[1],
@@ -109,13 +111,13 @@ struct Possession {
       if (team(passer) == side && actor != passer) {
         players[passer].complete(side, lastControl, current);
         movement[side].passes.push_back({passer % max_squad, actor % max_squad,
-                                         PassAttempt::Completed, lastControl, current, nearby, cross});
+                                         PassAttempt::Completed, lastControl, current, nearby, cross, throughTarget});
         provider = passer;
         receiver = actor;
       } else {
         ++players[passer].failed;
         movement[team(passer)].passes.push_back({passer % max_squad, -1,
-            actor == passer ? PassAttempt::SelfRecovery : PassAttempt::OpponentControl, lastControl, current, nearby, cross});
+            actor == passer ? PassAttempt::SelfRecovery : PassAttempt::OpponentControl, lastControl, current, nearby, cross, throughTarget});
       }
       passer = -1;
     }
@@ -127,7 +129,7 @@ struct Possession {
 
   // Called after the referee has processed the contact, including offside.
   void contact(int actor, const char* kind, int tick,
-               DefenseTracker::Touch action = DefenseTracker::Deliberate, bool close = false, bool crossing = false) {
+               DefenseTracker::Touch action = DefenseTracker::Deliberate, bool close = false, bool crossing = false, int intended = -1) {
     auto& p = players[actor];
     if (p.lastTouchTick != tick) {
       p.lastTouchTick = tick;
@@ -147,6 +149,7 @@ struct Possession {
       passer = actor;
       nearby = close;
       cross = crossing;
+      throughTarget = intended;
       provider = receiver = -1;
     } else if (!std::strcmp(kind, "Shot")) {
       control(actor);
@@ -156,6 +159,7 @@ struct Possession {
       if (receiver == actor && provider >= 0) {
         assist = provider;
         ++players[provider].keyPasses;
+        movement[team(provider)].passes.back().keyPass = 1;
       }
       provider = receiver = -1;
     }
@@ -196,7 +200,10 @@ struct Possession {
 
   void goal(int scorer, int scoringSide = -1) {
     if (owner >= 0 && owner == scoringSide) movement[owner].phases.back().goal = 1;
-    if (scorer >= 0 && shooter == scorer && assist >= 0) ++players[assist].assists;
+    if (scorer >= 0 && shooter == scorer && assist >= 0) {
+      ++players[assist].assists;
+      movement[team(assist)].passes.back().assist = 1;
+    }
     end(false);
   }
 
@@ -211,7 +218,7 @@ struct Possession {
     defense.stop();
     if (passer >= 0) {
       const auto result = failed ? (offside ? PassAttempt::Offside : PassAttempt::Out) : PassAttempt::Unresolved;
-      movement[team(passer)].passes.push_back({passer % max_squad, -1, result, lastControl, {}, nearby, cross});
+      movement[team(passer)].passes.push_back({passer % max_squad, -1, result, lastControl, {}, nearby, cross, throughTarget});
       if (failed) ++players[passer].failed;
       else ++players[passer].unresolved;
     }

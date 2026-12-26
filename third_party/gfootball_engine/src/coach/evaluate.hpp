@@ -48,4 +48,10 @@ inline int passClass(Point p, Point q) {
       std::abs(q.y)<=20.15f && std::abs(p.y)-std::abs(q.y)>=5) return Cross;
   return lane(p.y) && lane(q.y) && lane(p.y)!=lane(q.y) ? SwitchPlay : -1;
 }
+inline int passCategory(Point from, Point receiver, Point projected, float line, bool lead, float dist) {
+  if (lead) projected.x += dist * .2f;
+  int category = passClass(from, projected);
+  if (category < 0 && lead && throughBall(from, receiver, projected, line)) return ThroughBall;
+  return category;
+}
 }}  // namespace manager::coach

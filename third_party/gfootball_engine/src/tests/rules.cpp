@@ -80,7 +80,7 @@ void attackRules() {
 void possessionRules() {
   const int a = Possession::id(0, 8), b = Possession::id(0, 11), c = Possession::id(1, 8);
   Possession game;
-  game.contact(a, "Pass", 1);
+  game.contact(a, "Pass", 1, DefenseTracker::Deliberate, false, false, 11);
   game.step(a);
   game.contact(c, "Touch", 2);  // ricochet, no control
   game.contact(c, "Touch", 2);
@@ -97,10 +97,13 @@ void possessionRules() {
     p->step(-1);
     p->goal(b);
     assert(p->players[a].completed == 1 && p->players[a].keyPasses == 1 && p->players[a].assists == 1);
+    const auto& pass = p->movement[0].passes.back();
+    assert(pass.throughTarget == 11 && pass.keyPass && pass.assist);
     assert(p->live == 3 && p->controlled[0] == 2 && p->contested == 1);
   }
-  game.contact(a, "Pass", 4);
+  game.contact(a, "Pass", 4, DefenseTracker::Deliberate, false, false, 11);
   game.step(c);
+  assert(game.movement[0].passes.back().throughTarget == 11);
   game.step(c);
   assert(game.players[a].failed == 1 && game.movement[0].turnovers.size() == 1);
   game.contact(c, "Pass", 5);

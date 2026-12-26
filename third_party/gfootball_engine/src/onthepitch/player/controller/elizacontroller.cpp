@@ -986,10 +986,9 @@ void ElizaController::GetOnTheBallCommands(
           float dist=(pos-player->GetPosition()).GetLength();
           for (auto type:{e_FunctionType_ShortPass,e_FunctionType_LongPass,e_FunctionType_HighPass}) {
             auto dest=view(pos+mates[i]->GetMovement()*.5f);
+            int category=passCategory(view(player->GetPosition()),view(pos),dest,line,
+                                      type==e_FunctionType_LongPass,dist);
             if (type==e_FunctionType_LongPass) dest.x+=dist*.2f;
-            int category=passClass(view(player->GetPosition()),dest);
-            if (category<0 && type==e_FunctionType_LongPass &&
-                throughBall(view(player->GetPosition()),view(pos),dest,line)) category=ThroughBall;
             int bias=category<0 ? 0 : advice.bias[category];
             // A preference must not remove unrelated native passes or admit
             // a different pass type for an unrelated receiver.

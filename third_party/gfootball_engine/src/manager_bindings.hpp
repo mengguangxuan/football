@@ -287,6 +287,10 @@ static bp::dict MovementRow(const Possession& play, const ShotTracker& shots, in
     bp::dict row;
     row["passer"] = pass.passer;
     row["cross"] = bool(pass.cross);
+    row["throughBall"] = pass.throughTarget >= 0;
+    if (pass.throughTarget >= 0) row["throughTarget"] = pass.throughTarget;
+    row["keyPass"] = bool(pass.keyPass);
+    row["assist"] = bool(pass.assist);
     row["nearbyOpponent"] = bool(pass.nearby);
     row["result"] = results[pass.result];
     row["start"] = SampleRow(pass.start);
@@ -329,6 +333,7 @@ static bp::dict MovementRow(const Possession& play, const ShotTracker& shots, in
   movementRow["shotAttempts"] = attempts;
   movementRow["counterAttacks"] = counters;
   movementRow["passes"] = passes;
+  movementRow["throughBallsRecorded"] = true;
   movementRow["network"] = network;
   movementRow["turnovers"] = turnovers;
   return movementRow;

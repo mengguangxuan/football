@@ -17,6 +17,7 @@
 // so don't ask. to be used for inspiration :)
 
 #include "team.hpp"
+#include "../coach/evaluate.hpp"
 
 #include "../gamedefines.hpp"
 #include "../main.hpp"
@@ -308,22 +309,41 @@ void Team::SetLastTouchPlayer(Player *player, e_TouchType touchType,
       match->possession.defense.aerial(actor, rival, match->physicsTick);
     }
     bool nearby = false, cross = false;
+    int throughTarget = -1;
     if (!strcmp(kind, "Pass")) {
       const auto& at = match->possession.current;
       cross = manager::crossIntoBox(at, GetID(), [this](int t) {
         const auto pos = match->GetBall()->Predict(t);
         return manager::BallSample::capture(pos.coords[0], pos.coords[1], match->isBallMirrored(), 0, 0);
       });
+      float deepest = 0, second = 0;
+      const int sign = GetID() == 0 ? 1 : -1;
       for (auto* opponent : match->GetTeam(1 - GetID())->GetAllPlayers()) {
         if (!opponent->IsActive()) continue;
         const auto pos = opponent->GetPitchPosition();
         if (std::hypot(pos.coords[0] - at.x / 1000.0, pos.coords[1] - at.y / 1000.0) <= 2.0) {
           nearby = true;
-          break;
         }
+        const float x = sign * pos.coords[0];
+        second = std::max(second, std::min(deepest, x));
+        deepest = std::max(deepest, x);
+      }
+      // Re-evaluate the kick with the final target and live second-last defender.
+      if (!cross && target && target != player && function == e_FunctionType_LongPass) {
+        using namespace manager::coach;
+        const int forward = -GetDynamicSide();
+        auto view = [forward](Vector3 p) -> Point {
+          return {forward * p.coords[0], -forward * p.coords[1]};
+        };
+        const auto pos = target->GetPosition();
+        const auto from = player->GetPosition();
+        float line = std::max(second, at.forward(GetID()) / 1000.f);
+        if (passCategory(view(from), view(pos), view(pos + target->GetMovement() * .5f),
+                         line, true, (pos - from).GetLength()) == ThroughBall)
+          throughTarget = target->squadIndex;
       }
     }
-    match->possession.contact(actor, kind, match->physicsTick, touch, nearby, cross);
+    match->possession.contact(actor, kind, match->physicsTick, touch, nearby, cross, throughTarget);
     if (touch == Defense::Clearance || !strcmp(kind, "Pass")) match->shots.finish(false);
     else if (match->shots.shooter >= 0 && strcmp(kind, "Shot")) {
       using Shot = manager::ShotTracker;
