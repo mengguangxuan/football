@@ -847,8 +847,10 @@ void HumanoidBase::ResetPosition(const Vector3 &newPos,
   if (speed > 0) {
     spatialState.enumVelocity = FloatToEnumVelocity(speed);
     spatialState.floatVelocity = speed;
-    spatialState.actualMovement = spatialState.physicsMovement = spatialState.animMovement =
-        spatialState.movement = spatialState.directionVec * speed;
+    spatialState.movement = spatialState.directionVec * speed;
+    spatialState.actualMovement = spatialState.movement;
+    spatialState.physicsMovement = spatialState.movement;
+    spatialState.animMovement = spatialState.movement;
   }
   currentAnim.id = GetIdleMovementAnimID(spatialState.enumVelocity);
   currentAnim.anim = anims->GetAnim(currentAnim.id);
